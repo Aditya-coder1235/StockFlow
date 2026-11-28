@@ -5,6 +5,16 @@ export const createOrder = async (items) => {
   return data;
 };
 
+export const verifyPayment = async (orderId, paymentResponse) => {
+  const { data } = await api.post(`/orders/${orderId}/payment/verify`, paymentResponse);
+  return data;
+};
+
+export const cancelPayment = async (orderId) => {
+  const { data } = await api.post(`/orders/${orderId}/payment/cancel`);
+  return data;
+};
+
 export const getMyOrders = async (params = {}) => {
   const { data } = await api.get("/orders/my-orders", { params });
   return data;
@@ -27,6 +37,8 @@ export const updateOrderStatus = async (id, status) => {
 
 const orderService = {
   createOrder,
+  verifyPayment,
+  cancelPayment,
   getMyOrders,
   getAllOrders,
   getOrderById,

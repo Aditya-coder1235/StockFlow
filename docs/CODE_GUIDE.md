@@ -38,7 +38,10 @@ The response travels back the same way. The frontend stores the result in React 
 - Loads environment variables with `dotenv/config`.
 - Checks that `MONGO_URI` and `JWT_SECRET` exist.
 - Connects to MongoDB.
+- Schedules `expireUnpaidOrders()` on startup and every 5 minutes.
 - Starts Express on the configured port.
+
+Razorpay needs `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in `server/.env`. `RAZORPAY_WEBHOOK_SECRET` is optional and only required when a webhook is configured.
 
 ### `app.js`
 
@@ -48,12 +51,12 @@ Registers global middleware:
 | --- | --- |
 | `helmet()` | Sets security-related HTTP headers |
 | `cors()` | Allows only the configured frontend origin, with cookies |
-| `express.json()` | Parses JSON bodies, limited to 10kb |
+| `express.json()` | Parses JSON bodies (10kb limit) and keeps `req.rawBody` for webhook signatures |
 | `cookieParser()` | Makes `req.cookies` available |
 | `morgan()` | Request logging in development |
 | `rateLimit()` | Slows down repeated login attempts |
 
-Then mounts the route groups and finally the 404 and error handlers.
+Then mounts the route groups (including `/api/payments`) and finally the 404 and error handlers.
 
 ### Routes
 
@@ -97,6 +100,18 @@ throw new ApiError(404, "Product not found");
 ```
 
 The error handler reads `statusCode` and sends `{ success: false, message }`.
+
+### `utils/razorpay.js`
+
+Small wrapper around the Razorpay SDK:
+
+- `isRazorpayConfigured()` checks the two key variables.
+- `createRazorpayOrder()` creates an order in paise and forces auto-capture.
+- `verifyPaymentSignature()` recomputes the HMAC-SHA256 checkout signature.
+- `verifyWebhookSignature()` recomputes the HMAC over the raw body.
+- `refundRazorpayPayment()` calls the refund API.
+
+Keeping these in one file means the controllers never deal with Razorpay HTTP details, and the secret is used in one place.
 
 ---
 
@@ -278,9 +293,20 @@ Virtuals are computed, not stored. They cannot become stale.
   }],
   totalAmount: Number,
   status: "Pending" | "Confirmed" | "Processing" | "Shipped" | "Delivered" | "Cancelled",
+  paymentStatus: "Pending" | "Paid" | "Failed" | "Refunded" | "Not Required",
+  razorpayOrderId: String,
+  razorpayPaymentId: String,
+  razorpaySignature: String,
+  razorpayRefundId: String,
+  paidAt: Date,
+  refundedAt: Date,
+  paymentExpiresAt: Date,
+  paymentFailureReason: String,
   createdAt, updatedAt
 }
 ```
+
+`razorpayOrderId` has a unique sparse index. `paymentExpiresAt` is used by the cleanup job that releases stock from abandoned checkouts.
 
 Why copy `productName`, `sku` and `unitPrice` into the order?
 
@@ -355,7 +381,7 @@ If no document matches, either the product does not exist or there is not enough
 
 ---
 
-## 9. Order creation — the most important flow
+## 9. Checkout, payment and stock — the most important flow
 
 `POST /api/orders` (customer only).
 
@@ -392,7 +418,7 @@ totalAmount += product.price * item.quantity;
 
 The browser may send `unitPrice` or `totalAmount`; the controller ignores them completely. A customer cannot buy a ₹5,999 watch for ₹1.
 
-### Step 4 — Reduce stock atomically
+### Step 4 — Reserve stock atomically
 
 For every item:
 
@@ -417,21 +443,99 @@ Why this is safe:
 - Two customers ordering the last item at the same time: only one update matches `quantity >= requested`; the other gets `null` and the order is rejected.
 - Stock can never go negative through this path.
 
-### Step 5 — Roll back on failure
+Stock is reserved **before** Razorpay opens. That guarantees the customer is not charged for an item that sold out in another tab.
 
-If item 3 fails, items 1 and 2 were already reduced. `restoreStock(reducedItems)` adds them back before returning the error.
+### Step 5 — Create the local order and Razorpay order
 
-If `Order.create()` fails, the same rollback runs.
+```js
+const order = await Order.create({
+  customer: req.user._id,
+  items: orderItems,
+  totalAmount,
+  status: "Pending",
+  paymentStatus: "Pending",
+  paymentExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
+});
 
-### Step 6 — Save the order
+const razorpayOrder = await razorpay.orders.create({
+  amount: Math.round(totalAmount * 100), // paise
+  currency: "INR",
+  receipt: order._id.toString(),
+  notes: { orderId: order._id.toString() },
+  payment_capture: 1,
+});
+```
 
-The order is created with status `"Pending"` and the server-calculated total. The response contains the saved order.
+If `Order.create()` fails, stock is restored. If the Razorpay order cannot be created, stock is restored and the local order is deleted, so the customer can retry cleanly.
 
-### Cancellation
+The response contains the local order plus:
 
-- Cancelling restores stock once.
-- A cancelled order cannot be reopened.
-- A delivered order cannot be cancelled.
+```js
+payment: {
+  keyId: process.env.RAZORPAY_KEY_ID,
+  razorpayOrderId,
+  amount,
+  currency,
+  testMode,
+}
+```
+
+The key **secret** is never returned.
+
+### Step 6 — Open Razorpay Checkout in the browser
+
+`client/src/pages/customer/Checkout.jsx` loads the Razorpay script once, then opens it with the server values. The handler receives:
+
+```js
+{
+  razorpay_order_id,
+  razorpay_payment_id,
+  razorpay_signature
+}
+```
+
+It sends those to `POST /api/orders/:id/payment/verify`.
+
+### Step 7 — Verify the payment signature
+
+`server/utils/razorpay.js` recomputes:
+
+```js
+crypto
+  .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+  .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+  .digest("hex");
+```
+
+The comparison uses `crypto.timingSafeEqual`. If the signature is valid:
+
+- `paymentStatus` becomes `"Paid"`
+- `razorpayPaymentId`, `razorpaySignature` and `paidAt` are saved
+- `status` moves from `"Pending"` to `"Confirmed"`
+
+If the signature is invalid, the payment is marked `"Failed"` and the API returns 400. The frontend never decides that a payment succeeded on its own.
+
+### Step 8 — Webhook backup
+
+`POST /api/payments/webhook` receives Razorpay events. It:
+
+- Requires `RAZORPAY_WEBHOOK_SECRET`.
+- Verifies `x-razorpay-signature` against `req.rawBody` (captured by `express.json({ verify })`).
+- Marks the order paid on `payment.captured` or `order.paid`.
+- Records `payment.failed`.
+- Is idempotent: an already-paid order is left alone.
+- Refunds a late captured payment if the local order was already cancelled or expired.
+
+This matters when the browser closes after a successful payment.
+
+### Step 9 — Cancellation, refunds and expiry
+
+- Closing Razorpay calls `POST /api/orders/:id/payment/cancel`. It marks the order Cancelled, payment Failed and restores stock.
+- A customer can cancel an unpaid order from the order details page.
+- Staff/admin can cancel an unpaid order, but cannot move it to Processing/Shipped/Delivered.
+- Cancelling a paid order calls `razorpay.payments.refund(...)` before restoring stock. If the refund fails, the API returns 502 and leaves the order confirmed.
+- Seeded demo orders have no real Razorpay payment ID, so they are marked Refunded directly.
+- `server.js` runs `expireUnpaidOrders()` on startup and every 5 minutes. It cancels unpaid orders older than 15 minutes and restores their stock.
 
 ### The transaction limitation
 
@@ -514,6 +618,21 @@ It also listens for `401` responses on non-auth requests and dispatches an event
 
 `getErrorMessage(error)` extracts the backend message for toasts and banners.
 
+### Razorpay Checkout on the frontend
+
+`client/src/pages/customer/Checkout.jsx`:
+
+1. Calls `orderService.createOrder(items)`.
+2. Gets back `{ order, payment }` from the server.
+3. Loads the Razorpay script with `client/src/utils/razorpay.js` (once, only when needed).
+4. Opens `new window.Razorpay({ ... })` with the server's public key ID, amount, currency and Razorpay order ID.
+5. On success, calls `orderService.verifyPayment(order._id, response)`.
+6. Clears the cart and navigates to the order details page **only after** the server verifies the signature.
+
+If the modal is dismissed, it calls `orderService.cancelPayment(order._id)` so the reserved stock is released. If the script cannot load or the signature cannot be verified, the UI shows an error instead of pretending the order succeeded.
+
+The Razorpay key secret is never imported, bundled or read by the frontend. Only the public key ID is returned by `GET /api/payments/config` and `POST /api/orders`.
+
 ### Contexts
 
 **AuthContext**
@@ -537,7 +656,7 @@ It also listens for `401` responses on non-auth requests and dispatches an event
 
 - `Button`, `Input`, `Select`, `Textarea`
 - `Card`, `CardHeader`
-- `Badge`, `StockBadge`, `OrderStatusBadge`, `RoleBadge`
+- `Badge`, `StockBadge`, `OrderStatusBadge`, `PaymentStatusBadge`, `RoleBadge`
 - `Modal`, `ConfirmDialog`
 - `EmptyState`, `ErrorState`, `Spinner`, `Skeleton`
 - `Pagination`, `SearchInput`, `ProductImage`, `StatCard`, `PageHeader`
@@ -604,7 +723,7 @@ const { id } = useParams(); // /orders/:id
 
 ### `useNavigate`
 
-Programmatic navigation after login, logout or order creation.
+Programmatic navigation after login, logout or successful payment.
 
 ### `useLocation`
 
@@ -666,10 +785,10 @@ Never rely on frontend validation alone. A user can call the API directly.
 A simple structure:
 
 1. **Problem:** small shops need one place to track stock and orders, with different access for owners, staff and customers.
-2. **Architecture:** React SPA → REST API → MongoDB. Auth with a JWT in an httpOnly cookie.
-3. **Security:** `protect` identifies the user, `authorize` checks the role, ownership checks protect customer orders, and the server recalculates all prices.
-4. **Trickiest part:** order creation. Explain validation, database prices, atomic conditional stock decrement, rollback and the standalone-transaction limitation.
-5. **Trade-off:** snapshot order items so history stays correct after product edits.
-6. **What I would improve:** replica-set transactions, CSRF token, refresh tokens, automated tests, image uploads.
+2. **Architecture:** React SPA → REST API → MongoDB, plus Razorpay test checkout. Auth with a JWT in an httpOnly cookie.
+3. **Security:** `protect` identifies the user, `authorize` checks the role, ownership checks protect customer orders, the server recalculates all prices, and Razorpay signatures are verified server-side.
+4. **Trickiest part:** checkout. Explain validation, database prices, atomic conditional stock reservation, Razorpay order creation, signature verification, rollback, refunds and the standalone-transaction limitation.
+5. **Trade-off:** snapshot order items so history stays correct after product edits; reserve stock before payment so customers are not charged for sold-out items.
+6. **What I would improve:** replica-set transactions, live Razorpay operations and webhook monitoring, CSRF token, refresh tokens, automated tests, image uploads.
 
-If you can explain those six points and walk through `orderController.createOrder`, you are ready.
+If you can explain those six points and walk through `orderController.createOrder`, `verifyOrderPayment` and `updateOrderStatus`, you are ready.

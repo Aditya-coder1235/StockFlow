@@ -13,6 +13,7 @@ import Card from "../../components/ui/Card";
 import EmptyState from "../../components/ui/EmptyState";
 import ErrorState from "../../components/ui/ErrorState";
 import OrderStatusBadge from "../../components/ui/OrderStatusBadge";
+import PaymentStatusBadge from "../../components/ui/PaymentStatusBadge";
 import Pagination from "../../components/ui/Pagination";
 import { Skeleton } from "../../components/ui/Skeleton";
 import StatCard from "../../components/ui/StatCard";
@@ -172,7 +173,12 @@ export default function MyOrders() {
                         </p>
                       </div>
                     </div>
-                    <OrderStatusBadge status={order.status} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      {["Pending", "Failed"].includes(order.paymentStatus) && (
+                        <PaymentStatusBadge status={order.paymentStatus} />
+                      )}
+                      <OrderStatusBadge status={order.status} />
+                    </div>
                   </div>
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4">

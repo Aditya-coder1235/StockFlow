@@ -1,6 +1,6 @@
 # StockFlow — Inventory & Order Management System
 
-A small-shop inventory and order management application built with the **MERN stack**. It gives admins and staff a clean workspace for products, stock and orders, and gives customers a simple storefront with a cart, checkout and order tracking.
+A small-shop inventory and order management application built with the **MERN stack**. It gives admins and staff a clean workspace for products, stock and orders, and gives customers a simple storefront with a cart, **Razorpay test-mode checkout** and order tracking.
 
 The project is intentionally written in plain JavaScript with small, readable functions so a junior developer can present and explain every part of it.
 
@@ -16,7 +16,7 @@ The project is intentionally written in plain JavaScript with small, readable fu
 | Customer | `arjun@example.com` | `Customer@123` |
 | Customer | `neha@example.com` | `Customer@123` |
 
-Run the seed script once to create these accounts, 14 products and 10 sample orders.
+Run the seed script once to create these accounts, 14 products and 10 sample orders. Seeded orders include realistic payment statuses (Paid, or Refunded for cancelled orders).
 
 ---
 
@@ -29,7 +29,7 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Recent orders and low-stock product list
 - Create, view, edit and delete products
 - Inventory management with quick `+ / -` adjustments and threshold editing
-- View all orders and update order status
+- View all orders, payment status and update order status
 - View all registered users and change roles
 - Admin-only user management page
 
@@ -48,16 +48,24 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Filter by category and sort by name, price, stock or newest
 - View product details and stock status
 - Add to cart, change quantities and remove items
-- Place an order and view order history
+- Checkout with Razorpay test-mode payments (cards, UPI, netbanking, wallets)
+- View order history and payment status
 - View order details and follow status from Pending to Delivered
+- Cancel an unpaid order to release reserved stock
 - Simple read-only profile
 
 ### Business rules
 
 - Customers never send trusted prices or totals; the server calculates everything from the database.
-- Stock is validated **and** reduced on the backend.
+- Stock is validated and **reserved** on the backend before the customer is sent to Razorpay.
+- A Razorpay order is created server-side; the amount is always calculated in paise from database prices.
+- Payment signatures are verified on the server. The frontend callback alone is never trusted.
 - Orders store a snapshot of product name, SKU, unit price and quantity at purchase time.
+- An order is confirmed only after a valid payment signature or a verified Razorpay webhook.
+- Unpaid orders expire after 15 minutes and their reserved stock is released automatically.
 - Cancelling an order returns its items to stock.
+- Cancelling a paid order attempts a Razorpay refund before releasing stock. Seeded demo orders have no real payment ID, so they are marked refunded directly.
+- Unpaid orders cannot be moved to Processing, Shipped or Delivered.
 - Cancelled orders cannot be reopened and delivered orders cannot be cancelled.
 - SKUs and emails are unique.
 - Product price must be greater than zero, stock cannot be negative.
@@ -89,8 +97,9 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - JWT authentication in an httpOnly cookie
 - bcryptjs for password hashing (bcrypt algorithm)
 - Helmet, CORS, rate limiting
+- Razorpay Node SDK and Razorpay Checkout (test mode)
 
-No payment gateway, Redis, Docker or other extra services are required.
+Razorpay test mode is the only external service required. No Redis, Docker or other extra services are needed.
 
 ---
 
@@ -114,20 +123,20 @@ stockflow/
 │       │   ├── customer/         # Dashboard, catalog, cart, checkout, orders
 │       │   ├── NotFound.jsx
 │       │   └── OrderDetails.jsx  # Shared by customers and staff/admin
-│       ├── services/             # Axios instance + API service functions
-│       ├── utils/                # Formatting, constants, navigation, stock helpers
+│       ├── services/             # Axios instance + order/payment API functions
+│       ├── utils/                # Formatting, constants, stock helpers, Razorpay loader
 │       ├── App.jsx               # All routes
 │       └── main.jsx              # Providers and app entry point
 ├── server/                       # Express backend
 │   ├── config/db.js              # MongoDB connection
-│   ├── controllers/              # Request handlers / business logic
+│   ├── controllers/              # Order, payment and other request handlers
 │   ├── middleware/               # protect, authorize, error handling
-│   ├── models/                   # User, Product, Order
+│   ├── models/                   # User, Product, Order (with payment fields)
 │   ├── routes/                   # API route definitions
 │   ├── seed/seed.js              # Demo data
-│   ├── utils/                    # ApiError, asyncHandler, JWT cookie, constants
+│   ├── utils/                    # ApiError, asyncHandler, JWT cookie, Razorpay helpers
 │   ├── app.js                    # Express app and middleware
-│   └── server.js                 # Starts the server
+│   └── server.js                 # Starts the server and unpaid-order cleanup
 ├── docs/CODE_GUIDE.md            # Detailed learning guide
 ├── PRESENTATION.md               # Presentation script and interview Q&A
 ├── README.md
@@ -176,7 +185,24 @@ MONGO_URI=mongodb://127.0.0.1:27017/stockflow
 JWT_SECRET=your-long-random-secret
 JWT_EXPIRES_IN=7d
 CLIENT_URL=http://localhost:5173
+
+# Razorpay test mode (Dashboard → Account & Settings → API Keys)
+RAZORPAY_KEY_ID=rzp_test_xxxxxxxx
+RAZORPAY_KEY_SECRET=your-test-key-secret
+
+# Optional. Only needed if you configure a webhook in the Razorpay dashboard.
+RAZORPAY_WEBHOOK_SECRET=your-webhook-secret
 ```
+
+The Razorpay **key ID** is public and is returned to the checkout page. The **key secret** stays on the server and is never sent to the browser. Use test keys (`rzp_test_...`) while developing; no real money is charged.
+
+For webhook testing, expose the local API with a tunnel such as ngrok and set the webhook URL to:
+
+```text
+https://your-tunnel.example/api/payments/webhook
+```
+
+Subscribe to `payment.captured`, `payment.failed` and `order.paid`. Copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET` and restart the server. The frontend signature check works without a webhook, but the webhook is the reliable backup when a browser closes mid-payment.
 
 `client/.env`:
 
@@ -292,15 +318,23 @@ Product query parameters: `search`, `category`, `stock` (`in`, `low`, `out`), `s
 
 `PATCH` accepts `{ "quantity": 20 }`, `{ "adjustment": -1 }`, and/or `{ "lowStockThreshold": 5 }`.
 
-### Orders
+### Orders and payments
 
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
-| POST | `/api/orders` | Customer | Place an order |
+| POST | `/api/orders` | Customer | Validate cart, reserve stock, create local order + Razorpay order |
+| POST | `/api/orders/:id/payment/verify` | Customer owner | Verify Razorpay signature and confirm payment |
+| POST | `/api/orders/:id/payment/cancel` | Customer owner | Cancel an unpaid order and release reserved stock |
 | GET | `/api/orders/my-orders` | Customer | Own orders + personal stats |
 | GET | `/api/orders` | Staff, Admin | All orders |
 | GET | `/api/orders/:id` | Owner, Staff, Admin | Single order |
-| PATCH | `/api/orders/:id/status` | Staff, Admin | Update order status |
+| PATCH | `/api/orders/:id/status` | Staff, Admin | Update order status; refunds a paid order on cancellation |
+| GET | `/api/payments/config` | Public | Razorpay enabled/test-mode flags and public key ID |
+| POST | `/api/payments/webhook` | Razorpay | Verify webhook signature and update payment status |
+
+`POST /api/orders` returns the local order plus a `payment` object containing the public key ID, Razorpay order ID, amount in paise and currency. The browser opens Razorpay Checkout with those values, then sends the callback fields to `/payment/verify`.
+
+The webhook needs the **raw** request body for signature verification. `server/app.js` keeps `req.rawBody` while parsing JSON, so the signature check is not affected by normal body parsing.
 
 ### Users
 
@@ -345,18 +379,42 @@ A detailed explanation is in [`docs/CODE_GUIDE.md`](docs/CODE_GUIDE.md).
 - Search uses a case-insensitive regex on name and SKU.
 - Stock status is a Mongoose virtual, so it is always computed from current quantity and threshold.
 
-### Order creation and stock validation
+### Checkout and payment flow
 
 1. The browser sends only `{ product, quantity }` items.
 2. The server validates product IDs and quantities, and merges duplicate products.
-3. It loads the products and checks availability.
-4. It builds order items using **database prices**, then calculates the total. Any prices or totals sent by the browser are ignored.
-5. For each item, it runs an atomic conditional update:
+3. It loads the products, checks availability and builds order items using **database prices**. Any prices or totals sent by the browser are ignored.
+4. For each item, it runs an atomic conditional update:
    `{ quantity: { $gte: requested } } → { $inc: { quantity: -requested } }`
    This prevents two customers from overselling the same stock.
-6. If a later item fails, previously reduced stock is restored.
-7. The order is saved. If saving fails, stock is restored again.
-8. Cancelling an order restores its stock once.
+5. It creates a local order with `paymentStatus: "Pending"` and a 15-minute payment window.
+6. It creates a Razorpay order with `amount = Math.round(totalAmount * 100)` (paise), then returns the public key ID and Razorpay order ID.
+7. The frontend opens Razorpay Checkout. The customer pays with a test card, UPI, netbanking or wallet.
+8. Razorpay calls the frontend handler with `razorpay_order_id`, `razorpay_payment_id` and `razorpay_signature`.
+9. The frontend sends those values to `POST /api/orders/:id/payment/verify`. The server recomputes the HMAC-SHA256 signature with `RAZORPAY_KEY_SECRET`.
+10. A valid signature marks the order **Paid** and moves it from Pending to Confirmed. An invalid signature is rejected and the payment is marked Failed.
+11. The cart is cleared only after the server confirms the payment. The customer is sent to the order details page.
+
+### Payment webhook
+
+Razorpay can also call `POST /api/payments/webhook`. The endpoint:
+
+- Requires `RAZORPAY_WEBHOOK_SECRET`.
+- Verifies the `x-razorpay-signature` against the raw request body.
+- Handles `payment.captured` and `order.paid` by marking the order paid (idempotent).
+- Handles `payment.failed` by recording the failure.
+- If a payment arrives after the local order was cancelled or expired, it records the payment and attempts an automatic refund.
+
+The webhook is optional for local development but recommended for production because it confirms payments even if the customer closes the browser after paying.
+
+### Cancellation, refunds and abandoned payments
+
+- Closing the Razorpay modal calls the cancel endpoint, which marks the order Cancelled and releases stock.
+- The customer can also cancel an unpaid order from the order details page.
+- Staff/admin can cancel an unpaid order. It cannot be moved to Processing, Shipped or Delivered while unpaid.
+- Cancelling a paid order calls the Razorpay refund API before restoring stock. If the refund fails, the cancellation is rejected so the order is not silently left unrefunded.
+- Seeded demo orders have no real Razorpay payment ID, so cancelling one marks it Refunded directly.
+- Every 5 minutes the server finds unpaid orders older than 15 minutes, cancels them and restores their stock. This prevents abandoned checkouts from holding inventory forever.
 
 ### Stock safety limitation
 
@@ -367,6 +425,7 @@ Limitations to be aware of:
 - A server crash between two item updates could leave stock partly reduced.
 - If restoring stock after a failed order also fails (for example, the database goes down), the data can be inconsistent.
 - Cancellation restores stock and then saves the status. A crash between those steps is possible.
+- Expiry cleanup cancels the order first, then restores stock. A crash between those steps is possible.
 
 For production, run MongoDB as a replica set and wrap the stock reduction and order creation in a transaction. The business rules would stay the same; only the database calls would change. This trade-off is intentional and documented for the assignment.
 
@@ -374,9 +433,10 @@ For production, run MongoDB as a replica set and wrap the stock reduction and or
 
 - `User` 1 → many `Order`s (`Order.customer`)
 - `Order` embeds `items`; each item references a `Product` but also stores `productName`, `sku`, `unitPrice` and `quantity`
+- `Order` stores payment fields: `paymentStatus`, `razorpayOrderId`, `razorpayPaymentId`, `razorpaySignature`, `paidAt`, `paymentExpiresAt`, `razorpayRefundId`, `refundedAt` and `paymentFailureReason`
 - `Product` does not store orders
 
-The copied item fields are deliberate: an old order must still show the correct name and price even if the product is edited or deleted later.
+The copied item fields are deliberate: an old order must still show the correct name and price even if the product is edited or deleted later. Payment IDs are also stored so staff can reconcile an order with the Razorpay dashboard.
 
 ---
 
@@ -390,6 +450,10 @@ The copied item fields are deliberate: an old order must still show the correct 
 - Input validation on both frontend and backend
 - Role checks on every protected API route
 - Order ownership checks
+- Razorpay key secret and webhook secret stay on the server; only the public key ID reaches the browser
+- Payment amount is calculated from database prices in paise, never trusted from the browser
+- Razorpay payment signatures and webhook signatures are verified with HMAC-SHA256
+- Webhook signature uses the raw request body
 - Unique email and SKU indexes
 - Request body size limit
 - No `.env` files committed
@@ -400,9 +464,9 @@ The copied item fields are deliberate: an old order must still show the correct 
 
 ## Testing performed
 
-### Backend integration checks — 59 passed
+### Backend integration checks — 64 passed
 
-Tested with curl against a running server and seeded database:
+Tested with curl against a running server and seeded database after the payment integration:
 
 - Register, duplicate email, login, wrong password, `/me`, logout, cookie clearing
 - Unauthenticated and unauthorized access (401/403)
@@ -410,31 +474,30 @@ Tested with curl against a running server and seeded database:
 - Staff create/edit, duplicate SKU, invalid price, negative stock
 - Staff delete forbidden; admin delete allowed
 - Inventory view and updates, over-decrease rejection, negative quantity rejection
-- Customer order creation, server-side price calculation, stock reduction
-- Out-of-stock, insufficient stock, empty cart, invalid ID and zero quantity rejection
-- Order ownership (another customer gets 403)
-- Staff order listing, customer order listing forbidden
-- Status updates, invalid status, cancellation and stock restoration, reopening blocked
+- Customer order creation with server-side price calculation and stock reservation
+- Razorpay order creation, amount in paise and test-mode config
+- Valid signature verification, invalid signature rejection, paid order confirmation
+- Unpaid order cancellation and stock restoration
+- Order ownership, staff order listing, customer order listing forbidden
+- Unpaid orders cannot be processed; paid orders can be updated
+- Cancellation of a paid demo order marks it Refunded; cancelled orders cannot be reopened
+- Webhook rejects requests when no webhook secret is configured
 - Admin user listing, staff forbidden, role updates, invalid role, self-role change blocked
 - Dashboard access for admin/staff, forbidden for customer
 
-### Browser checks — 24 primary checks passed, plus registration and cart-isolation checks
+### Payment browser checks — 19 passed
 
-Tested with headless Chrome (desktop 1440px and mobile 390px):
+Tested with headless Chrome, a stubbed Razorpay modal and a real server-side signature:
 
-- Admin login, dashboard and both charts
-- Product create, edit, search and delete through the UI
-- Inventory quick adjustment
-- Order status update
-- User management page
-- Customer login, catalog search, add to cart, quantity change, checkout, order details
-- My Orders and Profile pages
-- Customer redirected away from `/admin`
-- Mobile sidebar and mobile product cards
-- Staff cannot see Users navigation, cannot open user management, and sees no delete buttons
-- Registration through the UI
-- Cart isolation: two customers on the same browser do not see each other's carts, and a cart is restored after logging back in
-- Production build succeeds
+- Checkout shows Razorpay and the test-mode badge
+- A payment order is created and the Razorpay order ID is present
+- The amount is sent in paise with `INR`
+- Successful payment verification navigates to order details, shows **Paid** and **Confirmed**, and clears the cart (9 checks)
+- Dismissing Razorpay cancels the order, releases stock, and shows **Cancelled**/**Failed**
+- Admin orders table has a Payment column and shows paid orders (6 checks)
+- Customer can cancel an unpaid order from order details (4 checks)
+
+The original 24 core UI checks (admin dashboard/charts, product CRUD, inventory, order status, users, customer catalog/cart, profile, mobile layout, role guards, registration and cart isolation) were run before payment integration. The checkout, order list and order details screens affected by payments were retested above. The production build succeeds.
 
 Only expected `401` responses from `/api/auth/me` appear in the browser console when logged out. No page/runtime errors were observed.
 
@@ -444,27 +507,31 @@ Only expected `401` responses from `/api/auth/me` appear in the browser console 
 2. `npm run dev`
 3. Log in as the admin and check the dashboard.
 4. Create a product, edit it, adjust its stock, then delete it.
-5. Log in as a customer in another browser profile, add a product to the cart and place an order.
-6. Check that stock decreased in the admin inventory.
-7. Open the order as staff and change its status.
-8. Cancel a pending order and confirm the stock is restored.
+5. Log in as a customer in another browser profile, add a product to the cart and continue to checkout.
+6. Pay with a Razorpay test card/UPI. Confirm the order becomes **Paid** and **Confirmed**, and stock decreased in the admin inventory.
+7. Close the Razorpay modal on another checkout and confirm the order becomes **Cancelled** and stock is restored.
+8. Open the order as staff and change its status. Cancel a paid demo order and confirm it becomes **Refunded**.
 9. Try opening `/admin` as a customer — you should be redirected.
 
 ---
 
 ## Known limitations
 
-- No payment processing (out of scope).
+- Razorpay is integrated in **test mode**. Live keys, KYC and production settlement are not configured.
+- The webhook is optional locally. Without `RAZORPAY_WEBHOOK_SECRET`, the webhook endpoint returns 503; frontend signature verification still works.
+- Local webhook testing needs a public HTTPS tunnel such as ngrok.
+- Abandoned payments expire after 15 minutes. A customer cannot retry the same unpaid order from the UI; they place a new order after stock is released.
+- A real refund requires a real Razorpay payment ID. If the refund API fails, the cancellation is rejected and staff must retry or refund from the Razorpay dashboard.
 - No shipping address, delivery tracking or invoices.
 - Profile editing is not implemented; roles are managed by an admin.
 - Product images are URLs only; there is no file upload.
 - Standalone MongoDB cannot use transactions; see the stock-safety limitation above.
-- Order management filters by status only (no customer/date search).
+- Order management filters by status only (no customer/date/payment filter).
 - Inventory page loads all products (fine for a small shop); it does not paginate.
 - Role changes apply to API access immediately, but the sidebar may need a refresh to reflect a new role.
 - A product can be deleted while old orders reference it; order history still works because item details are snapshotted.
 - The JWT lasts 7 days and there is no refresh-token or server-side revocation list.
-- The production frontend is a single ~916 KB JavaScript chunk because Recharts is included; code splitting would reduce the initial download.
+- The production frontend is a single ~923 KB JavaScript chunk because Recharts is included; code splitting would reduce the initial download.
 
 ---
 
@@ -480,6 +547,20 @@ Start MongoDB and confirm `MONGO_URI` points to it. The default is `mongodb://12
 
 **CORS error**
 Update `CLIENT_URL` in `server/.env` and restart the backend.
+
+**Razorpay checkout does not open**
+- Confirm `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set in `server/.env` and restart the backend.
+- Check `GET /api/payments/config`: `enabled` should be `true` and `testMode` should be `true` for test keys.
+- The checkout script is loaded from `https://checkout.razorpay.com`; check the browser network tab and any content blocker.
+
+**`Payment verification failed`**
+The Razorpay signature did not match. Do not retry blindly. Check that the backend and Razorpay dashboard use the same key pair, and check the order's payment status in the Razorpay dashboard.
+
+**Webhook returns 503**
+`RAZORPAY_WEBHOOK_SECRET` is not set. Add the secret from the Razorpay dashboard to `server/.env` and restart. For local testing, expose the API with a tunnel and use the tunnel URL as the webhook endpoint.
+
+**Refund failed (502)**
+The Razorpay refund API rejected the request. The order remains confirmed and stock is not released, so nothing is silently lost. Retry after checking the payment in the Razorpay dashboard, or refund it manually there.
 
 **Port already in use**
 Change `PORT` in `server/.env` and `VITE_API_URL` in `client/.env`, or stop the process using the port.
@@ -501,16 +582,18 @@ Read in this order:
 
 **Backend**
 
-1. `server/server.js` — starts the app and database connection
-2. `server/app.js` — Express middleware and route mounting
+1. `server/server.js` — starts the app, connects to MongoDB and schedules unpaid-order cleanup
+2. `server/app.js` — Express middleware (including raw-body capture) and route mounting
 3. `server/models/User.js`, `Product.js`, `Order.js`
 4. `server/middleware/auth.js` — `protect` and `authorize`
 5. `server/controllers/authController.js`
 6. `server/controllers/productController.js`
 7. `server/controllers/inventoryController.js`
-8. `server/controllers/orderController.js` — the most important business logic
-9. `server/middleware/error.js`
-10. `server/seed/seed.js`
+8. `server/controllers/orderController.js` — stock, orders, payment verification, cancellation and expiry
+9. `server/controllers/paymentController.js` — Razorpay config and webhook
+10. `server/utils/razorpay.js` — Razorpay client, signature checks and refunds
+11. `server/middleware/error.js`
+12. `server/seed/seed.js`
 
 **Frontend**
 
@@ -518,13 +601,16 @@ Read in this order:
 2. `client/src/App.jsx` — all routes and role guards
 3. `client/src/context/AuthContext.jsx` and `CartContext.jsx`
 4. `client/src/services/api.js` — Axios setup
-5. `client/src/components/layout/ProtectedRoute.jsx` and `RoleRoute.jsx`
-6. `client/src/components/layout/AppLayout.jsx` / `Sidebar.jsx`
-7. `client/src/pages/auth/Login.jsx`
-8. `client/src/pages/customer/Catalog.jsx` and `Cart.jsx`
-9. `client/src/pages/customer/Checkout.jsx`
-10. `client/src/pages/admin/AdminDashboard.jsx`
-11. `client/src/pages/admin/Inventory.jsx`
-12. `client/src/pages/OrderDetails.jsx`
+5. `client/src/services/orderService.js` and `paymentService.js`
+6. `client/src/components/layout/ProtectedRoute.jsx` and `RoleRoute.jsx`
+7. `client/src/components/layout/AppLayout.jsx` / `Sidebar.jsx`
+8. `client/src/pages/auth/Login.jsx`
+9. `client/src/pages/customer/Catalog.jsx` and `Cart.jsx`
+10. `client/src/pages/customer/Checkout.jsx` — Razorpay Checkout flow
+11. `client/src/utils/razorpay.js` — loads the Razorpay script once
+12. `client/src/components/ui/PaymentStatusBadge.jsx`
+13. `client/src/pages/admin/AdminDashboard.jsx`
+14. `client/src/pages/admin/Inventory.jsx`
+15. `client/src/pages/OrderDetails.jsx`
 
 For a guided explanation, read [`docs/CODE_GUIDE.md`](docs/CODE_GUIDE.md) and [`PRESENTATION.md`](PRESENTATION.md).

@@ -6,6 +6,7 @@ import Card from "../../components/ui/Card";
 import EmptyState from "../../components/ui/EmptyState";
 import ErrorState from "../../components/ui/ErrorState";
 import OrderStatusBadge from "../../components/ui/OrderStatusBadge";
+import PaymentStatusBadge from "../../components/ui/PaymentStatusBadge";
 import PageHeader from "../../components/ui/PageHeader";
 import Pagination from "../../components/ui/Pagination";
 import { TableSkeleton } from "../../components/ui/Skeleton";
@@ -82,7 +83,7 @@ export default function AdminOrders() {
         <ErrorState message={error} onRetry={loadOrders} />
       ) : loading ? (
         <Card>
-          <TableSkeleton rows={7} columns={6} />
+          <TableSkeleton rows={7} columns={8} />
         </Card>
       ) : orders.length === 0 ? (
         <EmptyState
@@ -113,6 +114,7 @@ export default function AdminOrders() {
                   <th className="table-th">Total</th>
                   <th className="table-th">Date</th>
                   <th className="table-th">Status</th>
+                  <th className="table-th">Payment</th>
                   <th className="table-th text-right">Action</th>
                 </tr>
               </thead>
@@ -137,6 +139,9 @@ export default function AdminOrders() {
                     </td>
                     <td className="table-td">
                       <OrderStatusBadge status={order.status} />
+                    </td>
+                    <td className="table-td">
+                      <PaymentStatusBadge status={order.paymentStatus || "Not Required"} />
                     </td>
                     <td className="table-td text-right">
                       <Link to={`/admin/orders/${order._id}`}>
@@ -164,7 +169,10 @@ export default function AdminOrders() {
                       {order.customer?.name || "—"} · {formatDate(order.createdAt)}
                     </p>
                   </div>
-                  <OrderStatusBadge status={order.status} />
+                  <div className="flex flex-col items-end gap-1.5">
+                    <OrderStatusBadge status={order.status} />
+                    <PaymentStatusBadge status={order.paymentStatus || "Not Required"} />
+                  </div>
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-3">
                   <p className="text-sm text-slate-500">

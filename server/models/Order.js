@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { ORDER_STATUSES } from "../utils/constants.js";
+import { ORDER_STATUSES, PAYMENT_STATUSES } from "../utils/constants.js";
 
 const orderItemSchema = new mongoose.Schema(
   {
@@ -52,12 +52,31 @@ const orderSchema = new mongoose.Schema(
       enum: ORDER_STATUSES,
       default: "Pending",
     },
+    paymentStatus: {
+      type: String,
+      enum: PAYMENT_STATUSES,
+      default: "Not Required",
+    },
+    razorpayOrderId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
+    razorpayPaymentId: { type: String },
+    razorpaySignature: { type: String },
+    razorpayRefundId: { type: String },
+    paidAt: { type: Date },
+    refundedAt: { type: Date },
+    paymentExpiresAt: { type: Date },
+    paymentFailureReason: { type: String, default: "" },
   },
   { timestamps: true }
 );
 
 orderSchema.index({ createdAt: -1 });
 orderSchema.index({ status: 1 });
+orderSchema.index({ paymentStatus: 1 });
+orderSchema.index({ paymentStatus: 1, paymentExpiresAt: 1 });
 
 const Order = mongoose.model("Order", orderSchema);
 

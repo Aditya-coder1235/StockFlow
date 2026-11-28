@@ -4,6 +4,14 @@ import Product from "../models/Product.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { ORDER_STATUSES } from "../utils/constants.js";
+import {
+  createRazorpayOrder,
+  isRazorpayConfigured,
+  refundRazorpayPayment,
+  verifyPaymentSignature,
+} from "../utils/razorpay.js";
+
+const PAYMENT_WINDOW_MINUTES = 15;
 
 const roundMoney = (value) => Math.round(value * 100) / 100;
 
@@ -43,8 +51,52 @@ const restoreStock = async (items) => {
   );
 };
 
+/**
+ * Reduces stock one item at a time with a conditional update:
+ * "decrease quantity only if quantity >= requested amount".
+ * That single operation is atomic and prevents overselling.
+ * If a later item fails, previously reduced stock is restored.
+ */
+const reduceStock = async (orderItems) => {
+  const reducedItems = [];
+
+  for (const item of orderItems) {
+    const updatedProduct = await Product.findOneAndUpdate(
+      { _id: item.product, quantity: { $gte: item.quantity } },
+      { $inc: { quantity: -item.quantity } },
+      { new: true }
+    );
+
+    if (!updatedProduct) {
+      await restoreStock(reducedItems);
+      throw new ApiError(
+        400,
+        `"${item.productName}" does not have enough stock anymore. Please refresh your cart.`
+      );
+    }
+
+    reducedItems.push({ product: item.product, quantity: item.quantity });
+  }
+
+  return reducedItems;
+};
+
+const populateOrder = (order) =>
+  order.populate([
+    { path: "customer", select: "name email" },
+    { path: "items.product", select: "name imageUrl sku" },
+  ]);
+
 // POST /api/orders  (customer)
+// Creates the local order, reserves stock and creates a Razorpay order.
 export const createOrder = asyncHandler(async (req, res) => {
+  if (!isRazorpayConfigured()) {
+    throw new ApiError(
+      503,
+      "Online payment is not configured. Add Razorpay test keys to the server .env file."
+    );
+  }
+
   const { items } = req.body;
 
   if (!Array.isArray(items) || items.length === 0) {
@@ -89,36 +141,8 @@ export const createOrder = asyncHandler(async (req, res) => {
 
   totalAmount = roundMoney(totalAmount);
 
-  /*
-   * Stock reduction:
-   * MongoDB running as a standalone server does not support transactions,
-   * so we reduce stock one item at a time with a conditional update:
-   *   "decrease quantity only if quantity >= requested amount".
-   * That single operation is atomic and prevents overselling.
-   * If a later item fails, we add back the stock we already reduced.
-   *
-   * Limitation: a server crash between two updates could leave stock partly
-   * reduced. For a production system, use a replica set and transactions.
-   */
-  const reducedItems = [];
-
-  for (const item of orderItems) {
-    const updatedProduct = await Product.findOneAndUpdate(
-      { _id: item.product, quantity: { $gte: item.quantity } },
-      { $inc: { quantity: -item.quantity } },
-      { new: true }
-    );
-
-    if (!updatedProduct) {
-      await restoreStock(reducedItems);
-      throw new ApiError(
-        400,
-        `"${item.productName}" does not have enough stock anymore. Please refresh your cart.`
-      );
-    }
-
-    reducedItems.push({ product: item.product, quantity: item.quantity });
-  }
+  // Reserve stock before sending the customer to Razorpay.
+  const reducedItems = await reduceStock(orderItems);
 
   let order;
   try {
@@ -127,18 +151,171 @@ export const createOrder = asyncHandler(async (req, res) => {
       items: orderItems,
       totalAmount,
       status: "Pending",
+      paymentStatus: "Pending",
+      paymentExpiresAt: new Date(Date.now() + PAYMENT_WINDOW_MINUTES * 60 * 1000),
     });
   } catch (error) {
-    // The order was not saved, so give the stock back.
     await restoreStock(reducedItems);
     throw error;
   }
 
-  await order.populate("customer", "name email");
+  let razorpayOrder;
+  try {
+    razorpayOrder = await createRazorpayOrder({
+      amount: Math.round(totalAmount * 100),
+      receipt: order._id.toString(),
+      notes: {
+        orderId: order._id.toString(),
+        customerId: req.user._id.toString(),
+      },
+    });
+
+    order.razorpayOrderId = razorpayOrder.id;
+    await order.save();
+  } catch (error) {
+    // The payment could not be started, so release the reserved stock.
+    await restoreStock(reducedItems);
+    await Order.deleteOne({ _id: order._id });
+    throw error;
+  }
+
+  await populateOrder(order);
 
   res.status(201).json({
     success: true,
-    message: "Order placed successfully",
+    message: "Order created. Complete the payment to confirm it.",
+    order,
+    payment: {
+      keyId: process.env.RAZORPAY_KEY_ID,
+      razorpayOrderId: razorpayOrder.id,
+      amount: razorpayOrder.amount,
+      currency: razorpayOrder.currency,
+      testMode: String(process.env.RAZORPAY_KEY_ID).startsWith("rzp_test_"),
+    },
+  });
+});
+
+// POST /api/orders/:id/payment/verify  (customer owner)
+export const verifyOrderPayment = asyncHandler(async (req, res) => {
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+
+  if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+    throw new ApiError(400, "Payment details are incomplete");
+  }
+
+  const order = await Order.findById(req.params.id);
+  if (!order) {
+    throw new ApiError(404, "Order not found");
+  }
+
+  if (order.customer.toString() !== req.user._id.toString()) {
+    throw new ApiError(403, "You can only pay for your own orders");
+  }
+
+  if (order.status === "Cancelled") {
+    throw new ApiError(400, "This order has already been cancelled");
+  }
+
+  if (order.paymentStatus === "Refunded") {
+    throw new ApiError(400, "This order has already been refunded");
+  }
+
+  // Safe to call more than once, for example after a browser retry.
+  if (order.paymentStatus === "Paid") {
+    await populateOrder(order);
+    return res.json({
+      success: true,
+      message: "Payment was already verified",
+      order,
+    });
+  }
+
+  if (!order.razorpayOrderId || order.razorpayOrderId !== razorpay_order_id) {
+    throw new ApiError(400, "This payment does not belong to the order");
+  }
+
+  const isValid = verifyPaymentSignature({
+    razorpayOrderId: razorpay_order_id,
+    razorpayPaymentId: razorpay_payment_id,
+    razorpaySignature: razorpay_signature,
+  });
+
+  if (!isValid) {
+    order.paymentStatus = "Failed";
+    order.paymentFailureReason = "Payment signature verification failed";
+    await order.save();
+    throw new ApiError(
+      400,
+      "Payment verification failed. No payment was confirmed for this order."
+    );
+  }
+
+  order.paymentStatus = "Paid";
+  order.razorpayPaymentId = razorpay_payment_id;
+  order.razorpaySignature = razorpay_signature;
+  order.paidAt = new Date();
+  order.paymentExpiresAt = null;
+  order.paymentFailureReason = "";
+  if (order.status === "Pending") {
+    order.status = "Confirmed";
+  }
+
+  await order.save();
+  await populateOrder(order);
+
+  res.json({
+    success: true,
+    message: "Payment successful",
+    order,
+  });
+});
+
+// POST /api/orders/:id/payment/cancel  (customer owner)
+// Used when the customer closes Razorpay without paying.
+export const cancelUnpaidOrder = asyncHandler(async (req, res) => {
+  const order = await Order.findById(req.params.id);
+  if (!order) {
+    throw new ApiError(404, "Order not found");
+  }
+
+  if (order.customer.toString() !== req.user._id.toString()) {
+    throw new ApiError(403, "You can only cancel your own orders");
+  }
+
+  if (order.status === "Cancelled") {
+    await populateOrder(order);
+    return res.json({
+      success: true,
+      message: "Order is already cancelled",
+      order,
+    });
+  }
+
+  if (order.status === "Delivered") {
+    throw new ApiError(400, "Delivered orders cannot be cancelled");
+  }
+
+  if (order.paymentStatus === "Paid") {
+    throw new ApiError(
+      400,
+      "This order is already paid. Please contact the shop to cancel and refund it."
+    );
+  }
+
+  await restoreStock(order.items);
+
+  order.status = "Cancelled";
+  if (order.paymentStatus === "Pending") {
+    order.paymentStatus = "Failed";
+  }
+  order.paymentExpiresAt = null;
+  order.paymentFailureReason = "Payment cancelled before completion";
+  await order.save();
+  await populateOrder(order);
+
+  res.json({
+    success: true,
+    message: "Unpaid order cancelled and stock released",
     order,
   });
 });
@@ -162,7 +339,13 @@ export const getMyOrders = asyncHandler(async (req, res) => {
     Order.countDocuments({ customer: req.user._id, status: "Pending" }),
     Order.countDocuments({ customer: req.user._id, status: "Delivered" }),
     Order.aggregate([
-      { $match: { customer: new mongoose.Types.ObjectId(req.user._id), status: { $ne: "Cancelled" } } },
+      {
+        $match: {
+          customer: new mongoose.Types.ObjectId(req.user._id),
+          status: { $ne: "Cancelled" },
+          paymentStatus: { $in: ["Paid", "Not Required"] },
+        },
+      },
       { $group: { _id: null, totalSpent: { $sum: "$totalAmount" } } },
     ]),
   ]);
@@ -260,10 +443,38 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
     throw new ApiError(400, "A cancelled order cannot be reopened");
   }
 
+  if (
+    status !== "Cancelled" &&
+    (order.paymentStatus === "Pending" || order.paymentStatus === "Failed")
+  ) {
+    throw new ApiError(
+      400,
+      "This order has not been paid. Wait for payment or cancel the order."
+    );
+  }
+
   if (status === "Cancelled") {
     if (order.status === "Delivered") {
       throw new ApiError(400, "Delivered orders cannot be cancelled");
     }
+
+    // Refund a real Razorpay payment before releasing stock. Seeded demo
+    // orders have no Razorpay payment id, so they are marked refunded directly.
+    if (order.paymentStatus === "Paid") {
+      if (order.razorpayPaymentId) {
+        const refund = await refundRazorpayPayment(order.razorpayPaymentId, {
+          amount: Math.round(order.totalAmount * 100),
+          notes: { orderId: order._id.toString(), reason: "Order cancelled" },
+        });
+        order.razorpayRefundId = refund.id;
+      }
+      order.paymentStatus = "Refunded";
+      order.refundedAt = new Date();
+    } else if (order.paymentStatus === "Pending") {
+      order.paymentStatus = "Failed";
+      order.paymentFailureReason = "Order cancelled before payment";
+    }
+
     // Cancelling returns the items to stock.
     await restoreStock(order.items);
   }
@@ -272,9 +483,61 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   await order.save();
   await order.populate("customer", "name email");
 
+  const refunded = status === "Cancelled" && order.paymentStatus === "Refunded";
+
   res.json({
     success: true,
-    message: `Order status updated to ${status}`,
+    message: refunded
+      ? "Order cancelled and payment refunded"
+      : `Order status updated to ${status}`,
     order,
   });
 });
+
+/**
+ * Cancels unpaid orders whose 15-minute payment window has passed.
+ * This prevents abandoned checkouts from holding stock forever.
+ */
+export const expireUnpaidOrders = async () => {
+  const expired = await Order.find({
+    status: "Pending",
+    paymentStatus: { $in: ["Pending", "Failed"] },
+    paymentExpiresAt: { $lt: new Date() },
+  });
+
+  let count = 0;
+
+  for (const order of expired) {
+    const claimed = await Order.findOneAndUpdate(
+      {
+        _id: order._id,
+        status: "Pending",
+        paymentStatus: { $in: ["Pending", "Failed"] },
+      },
+      {
+        $set: {
+          status: "Cancelled",
+          paymentStatus: "Failed",
+          paymentFailureReason: "Payment window expired",
+          paymentExpiresAt: null,
+        },
+      },
+      { new: true }
+    );
+
+    if (!claimed) continue;
+
+    try {
+      await restoreStock(claimed.items);
+      count += 1;
+    } catch (error) {
+      console.error(`Could not restore stock for expired order ${claimed._id}:`, error);
+    }
+  }
+
+  if (count > 0) {
+    console.log(`Expired ${count} unpaid order(s) and released their stock.`);
+  }
+
+  return count;
+};

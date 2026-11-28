@@ -215,11 +215,14 @@ const seed = async () => {
       0
     );
 
+    const isCancelled = plan.status === "Cancelled";
     const order = await Order.create({
       customer: createdUsers[plan.customer]._id,
       items: orderItems,
       totalAmount,
       status: plan.status,
+      // Demo orders are historical, so they are shown as already paid.
+      paymentStatus: isCancelled ? "Refunded" : "Paid",
     });
 
     // Backdate orders so the dashboard and tables look realistic.
@@ -227,7 +230,14 @@ const seed = async () => {
     date.setDate(date.getDate() - plan.daysAgo);
     await Order.updateOne(
       { _id: order._id },
-      { $set: { createdAt: date, updatedAt: date } },
+      {
+        $set: {
+          createdAt: date,
+          updatedAt: date,
+          paidAt: isCancelled ? null : date,
+          refundedAt: isCancelled ? date : null,
+        },
+      },
       { timestamps: false }
     );
   }

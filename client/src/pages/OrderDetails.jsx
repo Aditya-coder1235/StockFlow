@@ -12,8 +12,10 @@ import { toast } from "sonner";
 import OrderTimeline from "../components/orders/OrderTimeline";
 import Button from "../components/ui/Button";
 import Card, { CardHeader } from "../components/ui/Card";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import ErrorState from "../components/ui/ErrorState";
 import OrderStatusBadge from "../components/ui/OrderStatusBadge";
+import PaymentStatusBadge from "../components/ui/PaymentStatusBadge";
 import Select from "../components/ui/Select";
 import Spinner from "../components/ui/Spinner";
 import useAuth from "../hooks/useAuth";
@@ -37,6 +39,8 @@ export default function OrderDetails() {
   const [statusDraft, setStatusDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [error, setError] = useState("");
 
   const loadOrder = async () => {
@@ -73,6 +77,21 @@ export default function OrderDetails() {
     }
   };
 
+  const handleCancelUnpaid = async () => {
+    setCancelling(true);
+    try {
+      const data = await orderService.cancelPayment(order._id);
+      setOrder(data.order);
+      setStatusDraft(data.order.status);
+      setCancelOpen(false);
+      toast.success(data.message);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="card p-10">
@@ -98,6 +117,10 @@ export default function OrderDetails() {
 
   const itemCount = totalOrderItems(order.items);
   const canChangeStatus = order.status !== "Cancelled";
+  const canCancelUnpaid =
+    !isStaff &&
+    order.status === "Pending" &&
+    ["Pending", "Failed"].includes(order.paymentStatus);
 
   return (
     <div>
@@ -116,6 +139,7 @@ export default function OrderDetails() {
               Order {shortOrderId(order._id)}
             </h1>
             <OrderStatusBadge status={order.status} />
+            <PaymentStatusBadge status={order.paymentStatus || "Not Required"} />
           </div>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
             <CalendarDays className="h-4 w-4" />
@@ -233,6 +257,66 @@ export default function OrderDetails() {
             </div>
           </Card>
 
+          <Card>
+            <CardHeader title="Payment" />
+            <div className="space-y-3 p-5 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-slate-500">Status</span>
+                <PaymentStatusBadge status={order.paymentStatus || "Not Required"} />
+              </div>
+
+              {order.paidAt && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500">Paid on</span>
+                  <span className="text-right text-xs font-medium text-slate-700">
+                    {formatDateTime(order.paidAt)}
+                  </span>
+                </div>
+              )}
+
+              {order.razorpayPaymentId && (
+                <div>
+                  <p className="text-xs text-slate-500">Razorpay payment ID</p>
+                  <p className="break-all text-xs font-medium text-slate-700">
+                    {order.razorpayPaymentId}
+                  </p>
+                </div>
+              )}
+
+              {order.razorpayRefundId && (
+                <div>
+                  <p className="text-xs text-slate-500">Refund ID</p>
+                  <p className="break-all text-xs font-medium text-slate-700">
+                    {order.razorpayRefundId}
+                  </p>
+                </div>
+              )}
+
+              {order.paymentStatus === "Pending" && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-700">
+                  Payment is still pending. Complete it from checkout, or cancel this unpaid
+                  order to release the stock.
+                </p>
+              )}
+
+              {order.paymentStatus === "Failed" && order.paymentFailureReason && (
+                <p className="rounded-lg bg-red-50 px-3 py-2 text-xs leading-5 text-red-700">
+                  {order.paymentFailureReason}
+                </p>
+              )}
+
+              {canCancelUnpaid && (
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => setCancelOpen(true)}
+                >
+                  Cancel unpaid order
+                </Button>
+              )}
+            </div>
+          </Card>
+
           {isStaff ? (
             <Card>
               <CardHeader title="Customer" />
@@ -264,6 +348,16 @@ export default function OrderDetails() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        onConfirm={handleCancelUnpaid}
+        title="Cancel unpaid order?"
+        description="This releases the reserved stock and cannot be undone. You can place a new order at any time."
+        confirmLabel="Cancel order"
+        loading={cancelling}
+      />
     </div>
   );
 }

@@ -11,6 +11,7 @@ import inventoryRoutes from "./routes/inventoryRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
+import paymentRoutes from "./routes/paymentRoutes.js";
 import { notFound, errorHandler } from "./middleware/error.js";
 
 const app = express();
@@ -22,7 +23,15 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: "10kb" }));
+// Keep the raw body so the Razorpay webhook signature can be verified.
+app.use(
+  express.json({
+    limit: "10kb",
+    verify: (req, res, buffer) => {
+      req.rawBody = buffer;
+    },
+  })
+);
 app.use(cookieParser());
 
 if (process.env.NODE_ENV !== "production") {
@@ -55,6 +64,7 @@ app.use("/api/inventory", inventoryRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/payments", paymentRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

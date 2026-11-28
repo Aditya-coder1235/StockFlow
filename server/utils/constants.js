@@ -9,6 +9,14 @@ export const ORDER_STATUSES = [
   "Cancelled",
 ];
 
+export const PAYMENT_STATUSES = [
+  "Pending",
+  "Paid",
+  "Failed",
+  "Refunded",
+  "Not Required",
+];
+
 export const PRODUCT_CATEGORIES = [
   "Electronics",
   "Accessories",

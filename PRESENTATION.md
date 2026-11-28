@@ -12,7 +12,7 @@ It has three roles:
 
 - **Admin** — runs the shop and manages users.
 - **Staff** — handles products, stock and orders.
-- **Customer** — browses products, places orders and tracks them.
+- **Customer** — browses products, pays through Razorpay test mode, places orders and tracks them.
 
 The application is built with the MERN stack and written in plain JavaScript so the logic is easy to follow.
 
@@ -35,9 +35,9 @@ StockFlow solves these with a single database, server-side stock checks, snapsho
 ## 3. Objectives
 
 1. Give admins and staff a clear dashboard for products, stock and orders.
-2. Let customers shop and track their own orders.
+2. Let customers shop, pay through a test payment gateway and track their own orders.
 3. Enforce permissions on the **server**, not just by hiding buttons.
-4. Never trust prices or stock from the browser.
+4. Never trust prices, stock or payment results from the browser.
 5. Keep the code simple enough for a junior developer to explain.
 6. Provide a responsive UI that works on desktop, tablet and mobile.
 
@@ -57,10 +57,11 @@ StockFlow solves these with a single database, server-side stock checks, snapsho
 | Icons | Lucide React | Clean, consistent icons |
 | API | Node.js + Express | Small, readable REST API |
 | Database | MongoDB + Mongoose | Flexible documents with schema validation |
+| Payments | Razorpay (test mode) | Test checkout, signature verification and refunds |
 | Auth | JWT + httpOnly cookie | Stateless auth with safer token storage |
 | Passwords | bcryptjs | Salted password hashing |
 
-No payment gateway, Docker, Redis or microservices — they are outside the assignment scope.
+Docker, Redis and microservices are not needed. Razorpay test mode is the only external service used.
 
 ---
 
@@ -97,6 +98,19 @@ Request lifecycle:
 7. A consistent JSON response returns.
 8. React updates state and re-renders.
 
+Payment lifecycle:
+
+```text
+React checkout
+   → POST /api/orders
+   → server reserves stock + creates Razorpay order
+   → Razorpay Checkout opens
+   → customer pays with a test card/UPI
+   → server verifies the HMAC signature
+   → order becomes Paid + Confirmed
+   → optional webhook confirms the same payment
+```
+
 ---
 
 ## 6. Database models
@@ -125,6 +139,11 @@ items: [
   productName, sku, quantity, unitPrice   ← snapshot
 ]
 totalAmount, status, timestamps
+
+paymentStatus: Pending | Paid | Failed | Refunded | Not Required
+razorpayOrderId, razorpayPaymentId, razorpaySignature
+paidAt, paymentExpiresAt, razorpayRefundId, refundedAt
+paymentFailureReason
 ```
 
 ### Relationships
@@ -147,7 +166,7 @@ Item many ─ 1 Product (reference)
 - Recent orders, low-stock alerts, quick actions
 - Full product CRUD
 - Inventory management
-- All orders and status updates
+- All orders, payment status and status updates
 - User list and role management
 
 **Staff**
@@ -155,7 +174,7 @@ Item many ─ 1 Product (reference)
 - Staff dashboard
 - Create/edit products
 - Adjust stock and thresholds
-- View all orders and update status
+- View all orders, payment status and update status
 - No delete, no user management
 
 **Customer**
@@ -164,8 +183,9 @@ Item many ─ 1 Product (reference)
 - Catalog with search, category filter, sort and pagination
 - Product details and stock availability
 - Cart with quantity controls
-- Checkout and order placement
-- My Orders, order details, status timeline, profile
+- Razorpay test-mode checkout
+- Payment success, cancellation and retry handling
+- My Orders, order details, payment status, status timeline, profile
 
 ---
 
@@ -231,7 +251,7 @@ Delete is admin-only. Past orders still display correctly because they keep a sn
 
 ---
 
-## 10. Order creation flow
+## 10. Checkout and payment flow
 
 ```text
 Customer cart
@@ -245,12 +265,24 @@ Customer cart
    → calculate total on the server
    → atomic conditional stock decrement per item
    → if any item fails: restore previously reduced stock
-   → create order (status Pending)
-   → if order save fails: restore stock
-   → return order
+   → create local order (Pending / paymentStatus Pending, 15-minute window)
+   → create Razorpay order (amount in paise)
+   → return local order + Razorpay order + public key ID
+   → frontend opens Razorpay Checkout
+   → customer pays
+   → POST /api/orders/:id/payment/verify
+   → server verifies HMAC-SHA256 signature
+   → valid: paymentStatus Paid, status Confirmed
+   → invalid: paymentStatus Failed, 400 response
 ```
 
-The browser never sends a trusted price or total. Even if someone edits the request to `unitPrice: 1`, the order still uses the database price.
+The browser never sends a trusted price or total. Even if someone edits the request to `unitPrice: 1`, the order still uses the database price. The Razorpay amount is calculated on the server from that same total.
+
+**If the customer closes the payment window:** the frontend calls `/payment/cancel`, which marks the order Cancelled and restores stock. If the browser disappears entirely, the server expires unpaid orders after 15 minutes and releases the stock.
+
+**If the customer pays but the browser closes:** a configured Razorpay webhook marks the order paid. The webhook verifies its signature against the raw request body.
+
+**If a paid order is cancelled:** the server calls the Razorpay refund API before restoring stock. If the refund fails, the cancellation is rejected so money and stock are not silently lost.
 
 ---
 
@@ -273,7 +305,9 @@ Product.findOneAndUpdate(
 
 **Transaction limitation:** the local MongoDB is standalone, so multi-document transactions are unavailable. The project uses conditional updates plus rollback. A crash between two updates could leave partial stock changes. For production, use a replica set and `session.withTransaction(...)`.
 
-**Cancellation:** restoring stock happens once. Cancelled orders cannot be reopened; delivered orders cannot be cancelled.
+**Payment reservation:** stock is reserved before Razorpay opens. This guarantees the customer is not charged for an item that sold out in another tab. The trade-off is that abandoned checkouts hold stock briefly; the 15-minute expiry cleanup releases it.
+
+**Cancellation:** cancelling an unpaid order releases stock immediately. Cancelling a paid order refunds through Razorpay first, then restores stock. Cancelled orders cannot be reopened; delivered orders cannot be cancelled.
 
 ---
 
@@ -314,6 +348,9 @@ Hiding a button is not security. The API is always the final check.
 | Overselling stock | Atomic conditional update `quantity >= requested` |
 | Standalone MongoDB has no transactions | Rollback helper + documented production upgrade path |
 | Users tampering with prices | Recalculate everything from database prices |
+| Fake payment success callback | Verify Razorpay HMAC signature on the server |
+| Abandoned checkout holds stock | 15-minute payment window + background expiry cleanup |
+| Paid order cancelled | Razorpay refund before stock restoration |
 | Old orders changing after product edits | Snapshot name, SKU and unit price in order items |
 | Duplicate emails/SKUs | Unique indexes + clear 409 error messages |
 | Role security | Backend middleware + ownership checks |
@@ -327,19 +364,20 @@ Hiding a button is not security. The API is always the final check.
 ## 14. Future improvements
 
 1. MongoDB replica set + real transactions for order creation and cancellation.
-2. Automated tests (Jest/Supertest for API, Playwright for UI).
-3. Product image uploads (Cloudinary or local storage).
-4. Refresh tokens and server-side token revocation.
-5. CSRF token for additional protection.
-6. Shipping address, order notes and printable invoices.
-7. Email notifications on status changes.
-8. CSV import/export for products and stock.
-9. Audit log for inventory changes.
-10. Barcode/SKU scanning.
-11. Customer profile editing and password change.
-12. Order search by customer, date range and order number.
+2. Production Razorpay live keys, webhook monitoring and payment reconciliation.
+3. Automated tests (Jest/Supertest for API, Playwright for UI).
+4. Product image uploads (Cloudinary or local storage).
+5. Refresh tokens and server-side token revocation.
+6. CSRF token for additional protection.
+7. Shipping address, order notes and printable invoices.
+8. Email notifications on status changes.
+9. CSV import/export for products and stock.
+10. Audit log for inventory changes.
+11. Barcode/SKU scanning.
+12. Customer profile editing and password change.
+13. Order search by customer, date range and order number.
 
-Do **not** list all twelve in a 5-minute presentation. Pick two or three that you can explain.
+Do **not** list all thirteen in a 5-minute presentation. Pick two or three that you can explain.
 
 ---
 
@@ -355,7 +393,7 @@ Do **not** list all twelve in a 5-minute presentation. Pick two or three that yo
 
 ### 1:00–1:30 — Tech stack and architecture
 
-> The frontend is React with Vite, Tailwind and React Router. The backend is Express and MongoDB with Mongoose. The API is a REST API. Authentication uses a JWT stored in an httpOnly cookie. The frontend calls the API through a service layer, and the backend enforces all permissions.
+> The frontend is React with Vite, Tailwind and React Router. The backend is Express and MongoDB with Mongoose. The API is a REST API. Authentication uses a JWT stored in an httpOnly cookie. The frontend calls the API through a service layer, and the backend enforces all permissions. Payments use Razorpay test mode: the server creates the Razorpay order, and the server verifies the payment signature before confirming the order.
 
 ### 1:30–2:15 — Demo: admin
 
@@ -367,7 +405,7 @@ Do **not** list all twelve in a 5-minute presentation. Pick two or three that yo
 
 > Now I'll log in as a customer. The catalog supports search, category filters and sorting. I'll open a product, add it to the cart, change the quantity, and check out.
 >
-> Notice that checkout sends only product IDs and quantities. The server calculates the price and total, checks stock, reduces it, and saves the order. I can then see the order in My Orders and follow its status.
+> Checkout sends only product IDs and quantities. The server calculates the price and total, checks and reserves stock, then opens Razorpay test checkout. I'll pay with a test card. The server verifies the signature and confirms the order. If I close the payment window instead, the order is cancelled and the stock is released. I can then see the order and its payment status in My Orders.
 
 ### 2:45–3:15 — Demo: staff and permissions
 
@@ -377,9 +415,11 @@ Do **not** list all twelve in a 5-minute presentation. Pick two or three that yo
 
 ### 3:15–4:15 — The most important logic
 
-> The most important part is order creation. The server first validates the products and quantities. It uses database prices, not browser prices. Then, for each item, it runs one atomic MongoDB update: decrement quantity only if quantity is at least the requested amount. That prevents overselling when two customers order at the same time.
+> The most important part is checkout. The server first validates the products and quantities. It uses database prices, not browser prices. Then, for each item, it runs one atomic MongoDB update: decrement quantity only if quantity is at least the requested amount. That prevents overselling when two customers order at the same time.
 >
-> If a later item fails, it restores the stock already reduced. If saving the order fails, it restores everything. Cancelling an order also restores stock.
+> Stock is reserved before Razorpay opens, so the customer is not charged for something that just sold out. The server creates the Razorpay order with the amount in paise. After payment, the browser sends the Razorpay IDs and signature, and the server recomputes the HMAC signature. Only a valid signature marks the order Paid and Confirmed. A webhook provides a second, reliable confirmation path.
+>
+> If a later item fails, it restores the stock already reduced. If saving the order fails, it restores everything. If the customer closes Razorpay, the order is cancelled and stock is restored. Unpaid orders also expire after 15 minutes. Cancelling a paid order calls the Razorpay refund API before restoring stock.
 >
 > One limitation: the local MongoDB is standalone and doesn't support transactions. So I use conditional updates and rollback. In production I would run a replica set and wrap the stock updates and order insert in a transaction.
 
@@ -391,7 +431,7 @@ Do **not** list all twelve in a 5-minute presentation. Pick two or three that yo
 
 ### 4:45–5:00 — Closing
 
-> To summarise: StockFlow gives a small shop accurate stock, secure role-based access and a complete customer order flow. The next improvements would be transactions, automated tests and image uploads. Thank you — I'm happy to answer questions.
+> To summarise: StockFlow gives a small shop accurate stock, secure role-based access, Razorpay test payments and a complete customer order flow. The next improvements would be transactions, live payment operations and automated tests. Thank you — I'm happy to answer questions.
 
 ---
 
@@ -447,15 +487,15 @@ Do **not** list all twelve in a 5-minute presentation. Pick two or three that yo
 
 ### 13. What would you change for production?
 
-> Use a MongoDB replica set and transactions for order and cancellation. Add automated tests, refresh tokens and revocation, a CSRF token, image uploads, and email notifications.
+> Use a MongoDB replica set and transactions for order and cancellation. Move Razorpay from test keys to live keys, monitor webhooks and add payment reconciliation. Add automated tests, refresh tokens and revocation, a CSRF token, image uploads, and email notifications.
 
 ### 14. Why did you use React Context instead of Redux?
 
 > The shared state is small: the logged-in user and the cart. Context with custom hooks is enough and avoids extra dependencies and boilerplate. Redux would be justified for much larger state.
 
-### 15. How does cancellation affect stock?
+### 15. How does cancellation affect stock and payment?
 
-> Cancelling a non-delivered, non-cancelled order adds each item's quantity back once. The order status becomes Cancelled, and the API rejects reopening it. Delivered orders cannot be cancelled.
+> Cancelling an unpaid order adds each item's quantity back and marks the payment Failed. Cancelling a paid order calls the Razorpay refund API first, then restores stock and marks the payment Refunded. The order status becomes Cancelled, and the API rejects reopening it. Delivered orders cannot be cancelled.
 
 ### 16. What happens if a product is deleted?
 
@@ -467,7 +507,27 @@ Do **not** list all twelve in a 5-minute presentation. Pick two or three that yo
 
 ### 18. What was the hardest part?
 
-> Getting order creation correct: validating stock, trusting only database prices, reducing stock safely without transactions, rolling back on failure, and restoring stock on cancellation. That is the part I would most like to walk through in detail.
+> Getting checkout correct: validating stock, trusting only database prices, reserving stock safely without transactions, rolling back on failure, verifying Razorpay signatures, handling abandoned payments and refunding cancellations. That is the part I would most like to walk through in detail.
+
+### 19. How do you know a Razorpay payment is genuine?
+
+> The frontend sends `razorpay_order_id`, `razorpay_payment_id` and `razorpay_signature`. The server recomputes `HMAC-SHA256(order_id + "|" + payment_id, key_secret)` and compares it using a timing-safe comparison. The key secret never reaches the browser. The webhook uses a separate HMAC over the raw request body.
+
+### 20. Why reserve stock before payment?
+
+> Otherwise two customers could pay for the last item. Reserving first guarantees the stock, but it means abandoned checkouts temporarily hold inventory. I handle that with a 15-minute payment window and a background cleanup that cancels expired unpaid orders and restores stock.
+
+### 21. What happens if the customer pays but closes the browser?
+
+> Razorpay calls the configured webhook. The server verifies the webhook signature and marks the matching order Paid and Confirmed. The frontend signature check handles the normal case; the webhook is the backup. Locally, webhook testing needs a tunnel such as ngrok.
+
+### 22. How are refunds handled when a paid order is cancelled?
+
+> The server calls the Razorpay refund API for the order amount before restoring stock. If the refund fails, the cancellation is rejected, so the order remains confirmed and stock is not released. Seeded demo orders have no real Razorpay payment ID, so they are marked refunded directly.
+
+### 23. Why not just trust the Razorpay success callback?
+
+> The callback runs in the browser, and browser data can be modified. The signature check proves the payment details were signed by Razorpay using the server's secret. The server also controls the order amount, so the customer cannot change what they pay.
 
 ---
 
@@ -478,6 +538,9 @@ Before presenting:
 - [ ] MongoDB is running.
 - [ ] `npm run seed` has been run.
 - [ ] `npm run dev` is running.
+- [ ] `server/.env` has Razorpay test keys (`rzp_test_...`) and the API restarted.
+- [ ] Razorpay test checkout loads; keep a test card/UPI ready.
+- [ ] Optional: webhook secret and ngrok tunnel are configured.
 - [ ] Logged out, so the login page is visible.
 - [ ] Browser zoom is 100%; desktop window is wide enough for the sidebar.
 - [ ] Internet is available for seeded product images (or the placeholder appears).

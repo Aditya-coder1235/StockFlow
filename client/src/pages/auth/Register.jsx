@@ -1,0 +1,161 @@
+import { useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Eye, EyeOff, UserPlus } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { z } from "zod";
+import AuthLayout from "../../components/layout/AuthLayout";
+import Button from "../../components/ui/Button";
+import Input from "../../components/ui/Input";
+import useAuth from "../../hooks/useAuth";
+import { getErrorMessage } from "../../services/api";
+import { getRoleHome } from "../../utils/format";
+
+const registerSchema = z
+  .object({
+    name: z
+      .string()
+      .min(2, "Name must be at least 2 characters")
+      .max(60, "Name is too long"),
+    email: z.string().min(1, "Email is required").email("Enter a valid email address"),
+    password: z
+      .string()
+      .min(8, "Password must be at least 8 characters")
+      .max(72, "Password is too long"),
+    confirmPassword: z.string().min(1, "Please confirm your password"),
+  })
+  .refine((values) => values.password === values.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
+export default function Register() {
+  const { user, register: registerUser } = useAuth();
+  const navigate = useNavigate();
+  const [showPassword, setShowPassword] = useState(false);
+  const [serverError, setServerError] = useState("");
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(registerSchema),
+    defaultValues: { name: "", email: "", password: "", confirmPassword: "" },
+  });
+
+  if (user) {
+    return <Navigate to={getRoleHome(user.role)} replace />;
+  }
+
+  const onSubmit = async (values) => {
+    setServerError("");
+    try {
+      const newUser = await registerUser({
+        name: values.name,
+        email: values.email,
+        password: values.password,
+      });
+      toast.success(`Welcome to StockFlow, ${newUser.name.split(" ")[0]}`);
+      navigate("/dashboard", { replace: true });
+    } catch (error) {
+      setServerError(getErrorMessage(error));
+    }
+  };
+
+  return (
+    <AuthLayout>
+      <div>
+        <div className="mb-7">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Create your account
+          </h1>
+          <p className="mt-1.5 text-sm text-slate-500">
+            Start browsing products and placing orders in a minute.
+          </p>
+        </div>
+
+        {serverError && (
+          <div className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {serverError}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+          <Input
+            label="Full name"
+            type="text"
+            placeholder="Priya Mehta"
+            autoComplete="name"
+            error={errors.name?.message}
+            {...register("name")}
+          />
+          <Input
+            label="Email address"
+            type="email"
+            placeholder="you@example.com"
+            autoComplete="email"
+            error={errors.email?.message}
+            {...register("email")}
+          />
+
+          <div>
+            <label className="label" htmlFor="register-password">
+              Password
+            </label>
+            <div className="relative">
+              <Input
+                id="register-password"
+                type={showPassword ? "text" : "password"}
+                placeholder="At least 8 characters"
+                autoComplete="new-password"
+                className="pr-10"
+                error={errors.password?.message}
+                {...register("password")}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((value) => !value)}
+                className="absolute right-2.5 top-2.5 rounded-md p-1 text-slate-400 hover:text-slate-600"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <Input
+            label="Confirm password"
+            type={showPassword ? "text" : "password"}
+            placeholder="Repeat your password"
+            autoComplete="new-password"
+            error={errors.confirmPassword?.message}
+            {...register("confirmPassword")}
+          />
+
+          <Button type="submit" className="w-full" size="lg" loading={isSubmitting}>
+            {!isSubmitting && <UserPlus className="h-4 w-4" />}
+            Create account
+          </Button>
+        </form>
+
+        <p className="mt-5 text-center text-sm text-slate-500">
+          Already have an account?{" "}
+          <Link to="/login" className="font-medium text-indigo-600 hover:text-indigo-700">
+            Log in
+          </Link>
+        </p>
+
+        <p className="mt-8 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-500">
+          New accounts are created as customers. Staff and admin roles can only be
+          assigned by an administrator.
+        </p>
+      </div>
+    </AuthLayout>
+  );
+}

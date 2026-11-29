@@ -12,6 +12,7 @@ import AdminReports from "./pages/admin/AdminReports";
 import CreateProduct from "./pages/admin/CreateProduct";
 import EditProduct from "./pages/admin/EditProduct";
 import Inventory from "./pages/admin/Inventory";
+import RestockSuggestions from "./pages/admin/RestockSuggestions";
 import UsersPage from "./pages/admin/Users";
 import Login from "./pages/auth/Login";
 import Register from "./pages/auth/Register";
@@ -54,6 +55,7 @@ export default function App() {
             <Route path="/admin/products/new" element={<CreateProduct />} />
             <Route path="/admin/products/:id/edit" element={<EditProduct />} />
             <Route path="/admin/inventory" element={<Inventory />} />
+            <Route path="/admin/restock" element={<RestockSuggestions />} />
             <Route path="/admin/orders" element={<AdminOrders />} />
             <Route path="/admin/orders/:id" element={<OrderDetails />} />
             <Route path="/admin/reports" element={<AdminReports />} />

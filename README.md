@@ -31,6 +31,7 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Inventory management with quick `+ / -` adjustments and threshold editing
 - View all orders, payment status and update order status
 - Reports page with date filters, revenue trends, payment/order breakdowns, top products, category sales and CSV export
+- Automated restock suggestions based on low-stock thresholds and paid sales history, with reorder quantities and estimated costs
 - View all registered users and change roles
 - Admin-only user management page
 - Update your own name, email and password from Settings
@@ -42,6 +43,7 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Update stock quantities and low-stock thresholds
 - View all customer orders and update order status
 - Open the same sales, payment and inventory reports as an admin
+- Review automated restock suggestions and add the suggested units to stock
 - Update your own name, email and password from Settings
 - **Cannot** delete products, manage users or change roles
 
@@ -381,6 +383,14 @@ Wishlist product IDs are stored on the customer's user document. The API populat
 | GET | `/api/reports` | Staff, Admin | Sales, payment, product, category and inventory report |
 
 Report query parameters: `range` (`7d`, `30d`, `90d`, `month`, `all`) or a custom `startDate` and `endDate` in `YYYY-MM-DD` format. Revenue counts paid orders only; refunded and cancelled orders are excluded from revenue and reported separately. The frontend exports the current report as a CSV file.
+
+### Restock suggestions
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| GET | `/api/restock?days=30` | Staff, Admin | Reorder suggestions from thresholds and paid sales history |
+
+`days` is a whole number from 1 to 365 (default `30`). Only paid, non-cancelled orders in that window count as sales. A product is suggested when its quantity is at or below its low-stock threshold, or when sales are likely to exhaust it within the assumed 7-day lead time. The suggested quantity raises stock to cover 30 days of average sales, or twice the threshold, whichever is higher. The response includes units sold, daily sales rate, days of cover, urgency, suggested units, estimated cost and a human-readable reason. Staff and admins can apply a suggestion from the UI, which adds the units through the existing inventory update endpoint.
 
 ---
 

@@ -40,13 +40,13 @@ export default function Sidebar({ open, onClose }) {
             </div>
             <div>
               <p className="text-[15px] font-extrabold leading-4 tracking-tight text-white dark:text-slate-100">StockFlow</p>
-              <p className="mt-1 text-[10px] font-medium text-emerald-100/55 dark:text-slate-400">A better flow for your shop</p>
+              <p className="mt-1 text-[10px] font-medium text-white/60">A better flow for your shop</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-emerald-100/60 hover:bg-white/10 hover:text-white dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white lg:hidden"
+            className="rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white dark:hover:bg-slate-800 lg:hidden"
             aria-label="Close sidebar"
           >
             <X className="h-5 w-5" />
@@ -56,7 +56,7 @@ export default function Sidebar({ open, onClose }) {
         <nav className="flex-1 space-y-7 overflow-y-auto px-3 py-6">
           {sections.map((section) => (
             <div key={section.label}>
-              <p className="mb-2.5 px-3 text-[10px] font-bold uppercase tracking-[0.15em] text-emerald-100/40 dark:text-slate-500">
+              <p className="mb-2.5 px-3 text-[10px] font-bold uppercase tracking-[0.15em] text-white/50">
                 {section.label}
               </p>
               <div className="space-y-1.5">
@@ -71,8 +71,8 @@ export default function Sidebar({ open, onClose }) {
                       className={({ isActive }) =>
                         `flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[13px] font-semibold transition ${
                           isActive
-                            ? "border-white/[0.08] bg-white/[0.10] text-lime-200 shadow-inner shadow-white/[0.02] dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-200 dark:shadow-none"
-                            : "border-transparent text-emerald-50/65 hover:bg-white/[0.055] hover:text-white dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                            ? "border-white/15 bg-white/10 text-white shadow-inner shadow-white/[0.02] dark:border-white/15 dark:bg-white/10 dark:text-white dark:shadow-none"
+                            : "border-transparent text-white/80 hover:bg-white/[0.08] hover:text-white dark:text-white/80 dark:hover:bg-white/[0.08] dark:hover:text-white"
                         }`
                       }
                     >
@@ -88,11 +88,11 @@ export default function Sidebar({ open, onClose }) {
 
         <div className="shrink-0 border-t border-white/[0.08] p-4 dark:border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-lime-200 ring-1 ring-white/10 dark:bg-slate-800 dark:text-emerald-200 dark:ring-slate-700">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white ring-1 ring-white/10 dark:bg-white/10 dark:text-white dark:ring-white/10">
               {getInitials(user.name)}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-white dark:text-slate-100">{user.name}</p>
+              <p className="truncate text-sm font-semibold text-white">{user.name}</p>
               <div className="mt-0.5">
                 <RoleBadge role={user.role} />
               </div>
@@ -101,12 +101,12 @@ export default function Sidebar({ open, onClose }) {
               type="button"
               onClick={handleLogout}
               title="Log out"
-              className="rounded-lg p-2 text-emerald-100/45 transition hover:bg-rose-400/10 hover:text-rose-200 dark:text-slate-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+              className="rounded-lg p-2 text-white/60 transition hover:bg-rose-400/10 hover:text-white dark:text-white/60 dark:hover:bg-rose-500/10 dark:hover:text-white"
             >
               <LogOut className="h-4 w-4" />
             </button>
           </div>
-          <p className="mt-3 truncate text-[10px] font-medium text-emerald-100/40 dark:text-slate-500">{user.email}</p>
+          <p className="mt-3 truncate text-[10px] font-medium text-white/50">{user.email}</p>
         </div>
       </aside>
     </>

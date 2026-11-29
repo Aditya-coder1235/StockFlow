@@ -95,9 +95,11 @@ const syncRecipientAlerts = async (recipient, alerts) => {
 
 // GET /api/notifications (staff/admin)
 export const getNotifications = asyncHandler(async (req, res) => {
-  const alerts = await buildCurrentAlerts();
-  const recipients = await User.find({ role: { $in: ["admin", "staff"] } }).select("_id");
-  await Promise.all(recipients.map((recipient) => syncRecipientAlerts(recipient._id, alerts)));
+  if (["admin", "staff"].includes(req.user.role)) {
+    const alerts = await buildCurrentAlerts();
+    const recipients = await User.find({ role: { $in: ["admin", "staff"] } }).select("_id");
+    await Promise.all(recipients.map((recipient) => syncRecipientAlerts(recipient._id, alerts)));
+  }
 
   const filter = { recipient: req.user._id, active: true };
   const [notifications, unreadCount] = await Promise.all([

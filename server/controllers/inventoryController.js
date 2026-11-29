@@ -2,6 +2,10 @@ import Product from "../models/Product.js";
 import StockMovement from "../models/StockMovement.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
+import mongoose from "mongoose";
+
+const MOVEMENT_TYPES = ["Adjustment", "Purchase receipt", "Sale reservation", "Order cancellation", "Initial stock", "Customer return", "Exchange reservation"];
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // GET /api/inventory  (staff/admin)
 export const getInventory = asyncHandler(async (req, res) => {
@@ -117,7 +121,18 @@ export const getStockMovements = asyncHandler(async (req, res) => {
   const page = Math.max(Number(req.query.page) || 1, 1);
   const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
   const filter = {};
-  if (req.query.productId) filter.product = req.query.productId;
+  if (req.query.productId) {
+    if (!mongoose.isValidObjectId(req.query.productId)) throw new ApiError(400, "Invalid product filter");
+    filter.product = req.query.productId;
+  }
+  if (req.query.type && req.query.type !== "All") {
+    if (!MOVEMENT_TYPES.includes(req.query.type)) throw new ApiError(400, "Invalid stock movement type");
+    filter.type = req.query.type;
+  }
+  if (req.query.search) {
+    const search = new RegExp(escapeRegex(String(req.query.search).trim().slice(0, 100)), "i");
+    filter.$or = [{ productName: search }, { sku: search }, { reason: search }, { performedByName: search }];
+  }
   const [movements, total] = await Promise.all([
     StockMovement.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
     StockMovement.countDocuments(filter),

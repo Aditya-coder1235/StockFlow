@@ -6,6 +6,7 @@ import ReturnRequest from "../models/ReturnRequest.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { ORDER_STATUSES } from "../utils/constants.js";
+import { notifyCustomerOrderUpdate } from "../utils/orderNotifications.js";
 import {
   createRazorpayOrder,
   isRazorpayConfigured,
@@ -186,6 +187,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     throw error;
   }
 
+  await notifyCustomerOrderUpdate(order);
   await populateOrder(order);
 
   res.status(201).json({
@@ -268,6 +270,10 @@ export const verifyOrderPayment = asyncHandler(async (req, res) => {
   }
 
   await order.save();
+  await notifyCustomerOrderUpdate(order, {
+    title: "Payment received",
+    message: `Payment was confirmed for order #${order._id.toString().slice(-8).toUpperCase()}. The store is preparing your order.`,
+  });
   await populateOrder(order);
 
   res.json({
@@ -318,6 +324,7 @@ export const cancelUnpaidOrder = asyncHandler(async (req, res) => {
   order.paymentExpiresAt = null;
   order.paymentFailureReason = "Payment cancelled before completion";
   await order.save();
+  await notifyCustomerOrderUpdate(order);
   await populateOrder(order);
 
   res.json({
@@ -506,6 +513,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
 
   order.status = status;
   await order.save();
+  await notifyCustomerOrderUpdate(order);
   await order.populate("customer", "name email");
 
   const refunded = status === "Cancelled" && order.paymentStatus === "Refunded";
@@ -558,6 +566,7 @@ export const expireUnpaidOrders = async () => {
     } catch (error) {
       console.error(`Could not restore stock for expired order ${claimed._id}:`, error);
     }
+    await notifyCustomerOrderUpdate(claimed);
   }
 
   if (count > 0) {

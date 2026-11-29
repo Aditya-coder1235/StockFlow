@@ -64,7 +64,7 @@ export default function Topbar({ onMenuClick }) {
 
       <div className="flex items-center gap-1.5 sm:gap-2">
         <ThemeToggleButton />
-        {(user.role === "admin" || user.role === "staff") && <NotificationBell />}
+        <NotificationBell />
         {user.role === "customer" && (
           <Link
             to="/cart"

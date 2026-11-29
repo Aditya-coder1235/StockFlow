@@ -13,7 +13,7 @@ export default function AppLayout() {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen bg-[#f5f7f4]">
+    <div className="min-h-screen bg-[#f5f7f4] dark:bg-slate-950">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex min-h-screen flex-col lg:pl-72">
         <Topbar onMenuClick={() => setSidebarOpen(true)} />

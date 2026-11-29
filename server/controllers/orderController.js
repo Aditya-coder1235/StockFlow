@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import StockMovement from "../models/StockMovement.js";
+import ReturnRequest from "../models/ReturnRequest.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { ORDER_STATUSES } from "../utils/constants.js";
@@ -356,9 +357,26 @@ export const getMyOrders = asyncHandler(async (req, res) => {
     ]),
   ]);
 
+  const returnRequests = orders.length
+    ? await ReturnRequest.find({ order: { $in: orders.map((order) => order._id) } })
+        .select("order type status refundStatus createdAt")
+        .sort({ createdAt: -1 })
+        .lean()
+    : [];
+  const returnsByOrder = new Map();
+  for (const request of returnRequests) {
+    const key = request.order.toString();
+    if (!returnsByOrder.has(key)) returnsByOrder.set(key, []);
+    returnsByOrder.get(key).push({ type: request.type, status: request.status, refundStatus: request.refundStatus });
+  }
+  const ordersWithReturns = orders.map((order) => ({
+    ...order.toObject(),
+    returnRequests: returnsByOrder.get(order._id.toString()) || [],
+  }));
+
   res.json({
     success: true,
-    orders,
+    orders: ordersWithReturns,
     stats: {
       totalOrders: await Order.countDocuments({ customer: req.user._id }),
       pendingOrders,
@@ -418,7 +436,8 @@ export const getOrderById = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Order not found");
   }
 
-  const isOwner = order.customer._id.toString() === req.user._id.toString();
+  const customerId = order.customer?._id?.toString() || order.customer?.toString();
+  const isOwner = customerId === req.user._id.toString();
   const isStaff = req.user.role === "admin" || req.user.role === "staff";
 
   if (!isOwner && !isStaff) {

@@ -1,4 +1,5 @@
 import User from "../models/User.js";
+import Notification from "../models/Notification.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { ROLES } from "../utils/constants.js";
@@ -70,4 +71,23 @@ export const updateUserRole = asyncHandler(async (req, res) => {
     message: `${user.name} is now a ${role}`,
     user,
   });
+});
+
+// DELETE /api/users/:id (admin)
+export const deleteUser = asyncHandler(async (req, res) => {
+  if (req.params.id === req.user._id.toString()) {
+    throw new ApiError(400, "You cannot delete your own account");
+  }
+
+  const user = await User.findById(req.params.id);
+  if (!user) throw new ApiError(404, "User not found");
+
+  if (user.role === "admin") {
+    const adminCount = await User.countDocuments({ role: "admin" });
+    if (adminCount <= 1) throw new ApiError(400, "The last admin account cannot be deleted");
+  }
+
+  await Notification.deleteMany({ recipient: user._id });
+  await User.deleteOne({ _id: user._id });
+  res.json({ success: true, message: `${user.name}'s account was deleted` });
 });

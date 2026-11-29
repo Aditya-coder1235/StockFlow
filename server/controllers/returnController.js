@@ -49,9 +49,12 @@ export const createReturnRequest = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Returns and exchanges are available for delivered, paid orders");
   }
 
-  const activeRequests = await ReturnRequest.find({ order: order._id, status: { $ne: "Rejected" } }).select("items type refundAmount");
+  const activeRequests = await ReturnRequest.find({ order: order._id, status: { $ne: "Rejected" } }).select("items type status refundAmount");
   const requestedByIndex = new Map();
   for (const previous of activeRequests) {
+    // A completed exchange replaces the returned units, making those replacement
+    // units eligible for a later return or exchange cycle.
+    if (previous.type === "Exchange" && previous.status === "Completed") continue;
     for (const line of previous.items) requestedByIndex.set(line.orderItemIndex, (requestedByIndex.get(line.orderItemIndex) || 0) + line.quantity);
   }
 
@@ -234,7 +237,7 @@ export const issueReturnRefund = asyncHandler(async (req, res) => {
   const order = await Order.findById(request.order);
   if (!order?.razorpayPaymentId) {
     request.refundStatus = "Pending";
-    request.refundFailureReason = "No gateway payment ID is attached. Record an offline refund or reconcile this demo order manually.";
+    request.refundFailureReason = "This order has no online payment reference, so Razorpay cannot issue the refund. Issue the refund offline, then record it here using the offline refund reference.";
     await request.save();
     throw new ApiError(400, request.refundFailureReason);
   }

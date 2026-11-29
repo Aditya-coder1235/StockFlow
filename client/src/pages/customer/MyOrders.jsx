@@ -5,6 +5,7 @@ import {
   Clock,
   IndianRupee,
   Package,
+  RefreshCw,
   ShoppingBag,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -63,11 +64,17 @@ export default function MyOrders() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">My orders</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Follow every order from pending to delivered.
-        </p>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">My orders</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Follow every order and return request from here.
+          </p>
+        </div>
+        <Button variant="outline" onClick={loadOrders} disabled={loading}>
+          <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          Refresh status
+        </Button>
       </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -150,6 +157,7 @@ export default function MyOrders() {
         <>
           <div className="space-y-3">
             {orders.map((order) => {
+              const latestReturn = order.returnRequests?.[0];
               const itemCount = totalOrderItems(order.items);
               const previewItems = order.items
                 .slice(0, 2)
@@ -178,6 +186,14 @@ export default function MyOrders() {
                         <PaymentStatusBadge status={order.paymentStatus} />
                       )}
                       <OrderStatusBadge status={order.status} />
+                      {latestReturn && (
+                        <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700">
+                          {latestReturn.type === "Exchange" ? "Exchange" : "Return"}: {latestReturn.status}
+                          {latestReturn.refundStatus && latestReturn.refundStatus !== "Not Applicable"
+                            ? ` · Refund ${latestReturn.refundStatus}`
+                            : ""}
+                        </span>
+                      )}
                     </div>
                   </div>
 

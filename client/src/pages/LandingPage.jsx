@@ -12,6 +12,7 @@ import {
   Truck,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import ThemeToggleButton from "../components/ui/ThemeToggleButton";
 import useAuth from "../hooks/useAuth";
 import { getRoleHome } from "../utils/format";
 
@@ -96,18 +97,18 @@ function WorkspacePreview() {
 
             <div className="mt-4 grid grid-cols-3 gap-2 sm:mt-5 sm:gap-2.5">
               {[
-                { label: "Products", value: "128", change: "+8 this month", tint: "bg-emerald-50 text-emerald-700", icon: Boxes },
-                { label: "Orders today", value: "24", change: "6 need a look", tint: "bg-amber-50 text-amber-700", icon: ClipboardList },
-                { label: "Revenue", value: "₹48.2k", change: "+12.8% this week", tint: "bg-sky-50 text-sky-700", icon: CircleDollarSign },
+                { label: "Products", value: "128", change: "+8 this month", tint: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300", icon: Boxes },
+                { label: "Orders today", value: "24", change: "6 need a look", tint: "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300", icon: ClipboardList },
+                { label: "Revenue", value: "₹48.2k", change: "+12.8% this week", tint: "bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300", icon: CircleDollarSign },
               ].map((stat) => {
                 const Icon = stat.icon;
                 return (
-                  <div key={stat.label} className="rounded-xl border border-slate-100 bg-white p-2.5 sm:p-3">
+                  <div key={stat.label} className="rounded-xl border border-slate-100 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900 sm:p-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-[8px] font-semibold text-slate-500 sm:text-[9px]">{stat.label}</span>
+                      <span className="text-[8px] font-semibold text-slate-500 dark:text-slate-400 sm:text-[9px]">{stat.label}</span>
                       <span className={`flex h-5 w-5 items-center justify-center rounded-md ${stat.tint}`}><Icon className="h-3 w-3" /></span>
                     </div>
-                    <p className="mt-2 text-[16px] font-bold tracking-tight text-slate-900 sm:text-[19px]">{stat.value}</p>
+                    <p className="mt-2 text-[16px] font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-[19px]">{stat.value}</p>
                     <p className="mt-0.5 hidden text-[8px] text-slate-400 sm:block">{stat.change}</p>
                   </div>
                 );
@@ -170,8 +171,8 @@ export default function LandingPage() {
   const workspacePath = user ? getRoleHome(user.role) : "/login";
 
   return (
-    <div className="min-h-screen overflow-hidden bg-[#f8faf7] text-slate-900">
-      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-[#f8faf7]/90 backdrop-blur-xl">
+    <div className="min-h-screen overflow-hidden bg-[#f8faf7] text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-[#f8faf7]/90 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/90">
         <div className="mx-auto flex h-[76px] max-w-[1320px] items-center justify-between px-5 sm:px-8 lg:px-12">
           <Brand />
           <nav className="hidden items-center gap-9 md:flex" aria-label="Main navigation">
@@ -180,6 +181,7 @@ export default function LandingPage() {
             <a href="#about" className="text-sm font-semibold text-slate-600 transition hover:text-slate-950">Made for small shops</a>
           </nav>
           <div className="flex items-center gap-2.5 sm:gap-3">
+            <ThemeToggleButton />
             <Link to={user ? workspacePath : "/login"} className="hidden px-2 py-2 text-sm font-bold text-slate-700 transition hover:text-indigo-700 sm:inline-flex">
               {user ? "Your workspace" : "Log in"}
             </Link>
@@ -197,8 +199,8 @@ export default function LandingPage() {
           <div className="pointer-events-none absolute right-[-100px] top-40 h-[500px] w-[500px] rounded-full bg-lime-100/75 blur-[100px]" />
           <div className="relative grid items-center gap-16 lg:grid-cols-[0.9fr_1.1fr] lg:gap-8">
             <div className="relative z-10 max-w-[570px]">
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200/80 bg-white/75 px-3.5 py-2 text-[11px] font-bold text-emerald-900 shadow-sm shadow-emerald-900/[0.03] sm:text-xs">
-                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200/80 bg-white/75 px-3.5 py-2 text-[11px] font-bold text-emerald-900 shadow-sm shadow-emerald-900/[0.03] dark:border-emerald-400/20 dark:bg-slate-900 dark:text-emerald-200 sm:text-xs">
+                <Sparkles className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-300" />
                 A little more room to grow
               </div>
               <h1 className="mt-7 font-display text-[54px] leading-[0.99] tracking-[-0.045em] text-[#132d25] sm:text-[68px] lg:text-[76px]">

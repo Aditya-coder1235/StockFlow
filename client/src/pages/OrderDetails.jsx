@@ -153,7 +153,9 @@ export default function OrderDetails() {
     order.status === "Pending" &&
     ["Pending", "Failed"].includes(order.paymentStatus);
   const returnRequestedByIndex = {};
-  returnRequests.filter((request) => request.status !== "Rejected").forEach((request) => {
+  returnRequests
+    .filter((request) => request.status !== "Rejected" && !(request.type === "Exchange" && request.status === "Completed"))
+    .forEach((request) => {
     request.items.forEach((item) => {
       returnRequestedByIndex[item.orderItemIndex] = (returnRequestedByIndex[item.orderItemIndex] || 0) + item.quantity;
     });
@@ -234,6 +236,27 @@ export default function OrderDetails() {
                     <p className="text-sm font-semibold text-slate-900">{request.type} · {request.status}</p>
                     {request.type === "Refund" && <p className="text-xs font-medium text-slate-600">{formatCurrency(request.refundAmount)} · {request.refundStatus}</p>}
                   </div>
+                  {request.type === "Exchange" && (
+                    <div className="mt-3 rounded-lg bg-indigo-50 p-3">
+                      <p className="text-sm font-semibold text-indigo-950">Replacement for order {shortOrderId(order._id)}</p>
+                      <div className="mt-2 space-y-1">
+                        {request.exchangeItems.map((item) => (
+                          <p key={item.sku} className="text-xs text-indigo-900">
+                            {item.quantity} x {item.productName} ({item.sku})
+                          </p>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-xs text-indigo-800">
+                        {request.status === "Requested" && "Waiting for the shop to review your exchange request."}
+                        {request.status === "Approved" && "Approved. The shop is waiting to receive and inspect your returned item."}
+                        {request.status === "Receiving" && "Your returned item is being inspected."}
+                        {request.status === "Received" && "Your return was inspected. The replacement is being prepared by the shop."}
+                        {request.status === "Completed" && "The shop marked your replacement as fulfilled. Contact the shop for delivery or tracking details."}
+                        {request.status === "Rejected" && "The shop declined this exchange request."}
+                      </p>
+                      <p className="mt-1 text-[11px] text-indigo-700">Exchange progress is shown here under this original order. There is no separate order number or carrier tracking in the system.</p>
+                    </div>
+                  )}
                   <p className="mt-1 text-xs text-slate-500">{request.reason}</p>
                   <div className="mt-2 space-y-1 text-xs text-slate-600">
                     {request.items.map((item) => <p key={`${item.sku}-${item.orderItemIndex}`}>{item.quantity} × {item.productName}{item.condition !== "Uninspected" ? ` · ${item.condition}${item.restock ? " · restocked" : " · not restocked"}` : ""}</p>)}
@@ -268,7 +291,7 @@ export default function OrderDetails() {
                     })}
                   </div>
                 </div>
-                {returnType === "Exchange" && <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-800">An exchange replaces each returned unit with the same product and SKU. Replacement stock is reserved after the shop receives and inspects the return.</p>}
+                {returnType === "Exchange" && <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300">An exchange replaces each returned unit with the same product and SKU. Replacement stock is reserved after the shop receives and inspects the return.</p>}
                 <Button onClick={handleReturnRequest} loading={submittingReturn}>
                   <PackageCheck className="h-4 w-4" />Submit request
                 </Button>

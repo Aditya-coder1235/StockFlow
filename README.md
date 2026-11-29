@@ -35,6 +35,7 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Reports page with date filters, revenue trends, payment/order breakdowns, top products, category sales and CSV export
 - Automated restock suggestions based on low-stock thresholds and paid sales history, with reorder quantities and estimated costs
 - View all registered users and change roles
+- Delete customer and staff accounts while preserving historical order and stock records; the current and last admin accounts are protected
 - Admin-only user management page
 - Update your own name, email and password from Settings
 
@@ -71,6 +72,7 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 
 - Update name and email from Settings
 - Change password by confirming the current password
+- Switch between light, dark and system appearance; the choice is saved on the device
 
 ### Business rules
 
@@ -397,6 +399,7 @@ The webhook needs the **raw** request body for signature verification. `server/a
 | --- | --- | --- | --- |
 | GET | `/api/users` | Admin | List/search users |
 | PATCH | `/api/users/:id/role` | Admin | Change a user's role |
+| DELETE | `/api/users/:id` | Admin | Delete a user account; cannot delete yourself or the last admin |
 
 ### Wishlist
 

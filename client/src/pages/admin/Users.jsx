@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, Users } from "lucide-react";
+import { ShieldCheck, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import Card from "../../components/ui/Card";
+import Button from "../../components/ui/Button";
+import ConfirmDialog from "../../components/ui/ConfirmDialog";
 import EmptyState from "../../components/ui/EmptyState";
 import ErrorState from "../../components/ui/ErrorState";
 import PageHeader from "../../components/ui/PageHeader";
@@ -24,6 +26,8 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [userToDelete, setUserToDelete] = useState(null);
 
   const debouncedSearch = useDebounce(search, 350);
 
@@ -66,11 +70,27 @@ export default function UsersPage() {
     }
   };
 
+  const deleteSelectedUser = async () => {
+    if (!userToDelete) return;
+    setDeletingId(userToDelete._id);
+    try {
+      const data = await userService.deleteUser(userToDelete._id);
+      toast.success(data.message);
+      setUserToDelete(null);
+      if (users.length === 1 && page > 1) setPage((current) => current - 1);
+      else await loadUsers();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return (
     <div>
       <PageHeader
         title="User management"
-        description="Review registered accounts and assign the right role."
+        description="Review registered accounts, assign roles, and remove accounts that should no longer have access."
       />
 
       <Card className="mb-5 p-4">
@@ -90,9 +110,9 @@ export default function UsersPage() {
       <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs leading-5 text-indigo-800">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
         <p>
-          Roles decide what a user can access. Customers can only shop, staff can manage
-          products and orders, and admins can also manage users. You cannot change your
-          own role, and the last admin cannot be demoted.
+          Roles decide what a user can access. You cannot change or delete your own
+          account, and the last admin cannot be demoted or deleted. Deleting a user
+          prevents future sign-ins; historical orders remain available to staff.
         </p>
       </div>
 
@@ -118,6 +138,7 @@ export default function UsersPage() {
                   <th className="table-th">Email</th>
                   <th className="table-th">Joined</th>
                   <th className="table-th">Role</th>
+                  <th className="table-th text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -166,6 +187,11 @@ export default function UsersPage() {
                           </p>
                         )}
                       </td>
+                      <td className="table-td text-right">
+                        <Button size="sm" variant="danger-outline" onClick={() => setUserToDelete(user)} disabled={isSelf || deletingId === user._id}>
+                          <Trash2 className="h-3.5 w-3.5" />Delete
+                        </Button>
+                      </td>
                     </tr>
                   );
                 })}
@@ -211,6 +237,9 @@ export default function UsersPage() {
                         </option>
                       ))}
                     </select>
+                    <Button size="sm" variant="danger-outline" className="ml-2" onClick={() => setUserToDelete(user)} disabled={isSelf || deletingId === user._id}>
+                      <Trash2 className="h-3.5 w-3.5" />Delete
+                    </Button>
                   </div>
                 </div>
               );
@@ -224,6 +253,15 @@ export default function UsersPage() {
           />
         </Card>
       )}
+      <ConfirmDialog
+        open={Boolean(userToDelete)}
+        onClose={() => setUserToDelete(null)}
+        onConfirm={deleteSelectedUser}
+        title="Delete user account?"
+        description={userToDelete ? `Delete ${userToDelete.name} (${userToDelete.email})? They will no longer be able to sign in. Historical orders and stock audit records are kept.` : ""}
+        confirmLabel="Delete account"
+        loading={Boolean(userToDelete && deletingId === userToDelete._id)}
+      />
     </div>
   );
 }

@@ -4,8 +4,11 @@ import {
   CalendarDays,
   KeyRound,
   Mail,
+  Monitor,
+  Moon,
   Save,
   ShieldCheck,
+  Sun,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -16,6 +19,7 @@ import Input from "../components/ui/Input";
 import PageHeader from "../components/ui/PageHeader";
 import RoleBadge from "../components/ui/RoleBadge";
 import useAuth from "../hooks/useAuth";
+import useTheme from "../hooks/useTheme";
 import { getErrorMessage } from "../services/api";
 import authService from "../services/authService";
 import { formatDate, getInitials } from "../utils/format";
@@ -42,8 +46,15 @@ const passwordSchema = z
     path: ["confirmPassword"],
   });
 
+const themeOptions = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "System", icon: Monitor },
+];
+
 export default function Settings() {
   const { user, updateProfile } = useAuth();
+  const { preference, setPreference } = useTheme();
   const [profileError, setProfileError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [showPasswords, setShowPasswords] = useState(false);
@@ -116,7 +127,7 @@ export default function Settings() {
 
       <Card className="mb-5">
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-lg font-bold text-indigo-700">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-lg font-bold text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200">
             {getInitials(user.name)}
           </div>
           <div className="min-w-0 flex-1">
@@ -139,6 +150,30 @@ export default function Settings() {
       </Card>
 
       <div className="space-y-5">
+        <Card>
+          <CardHeader
+            title="Appearance"
+            description="Choose how StockFlow looks on this device."
+          />
+          <div className="grid gap-2 p-5 sm:grid-cols-3">
+            {themeOptions.map(({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setPreference(value)}
+                className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                  preference === value
+                    ? "border-indigo-600 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/40 dark:text-emerald-200"
+                    : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </Card>
+
         <Card>
           <CardHeader
             title="Profile details"

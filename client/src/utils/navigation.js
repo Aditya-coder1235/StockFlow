@@ -1,12 +1,25 @@
 import {
+  BarChart3,
   ClipboardList,
+  Heart,
   LayoutDashboard,
   Package,
+  Settings,
   ShoppingBag,
   UserRound,
   Users,
   Warehouse,
 } from "lucide-react";
+
+const accountSection = (includeProfile = false) => ({
+  label: "Account",
+  items: [
+    ...(includeProfile
+      ? [{ label: "Profile", path: "/profile", icon: UserRound }]
+      : []),
+    { label: "Settings", path: "/settings", icon: Settings },
+  ],
+});
 
 export const getNavSections = (role) => {
   if (role === "customer") {
@@ -16,10 +29,11 @@ export const getNavSections = (role) => {
         items: [
           { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
           { label: "Product catalog", path: "/catalog", icon: ShoppingBag },
+          { label: "Wishlist", path: "/wishlist", icon: Heart },
           { label: "My orders", path: "/orders", icon: ClipboardList },
-          { label: "Profile", path: "/profile", icon: UserRound },
         ],
       },
+      accountSection(true),
     ];
   }
 
@@ -31,6 +45,7 @@ export const getNavSections = (role) => {
         { label: "Products", path: "/admin/products", icon: Package },
         { label: "Inventory", path: "/admin/inventory", icon: Warehouse },
         { label: "Orders", path: "/admin/orders", icon: ClipboardList },
+        { label: "Reports", path: "/admin/reports", icon: BarChart3 },
       ],
     },
   ];
@@ -42,6 +57,7 @@ export const getNavSections = (role) => {
     });
   }
 
+  sections.push(accountSection());
   return sections;
 };
 

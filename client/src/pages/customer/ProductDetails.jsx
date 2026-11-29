@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
+  Heart,
   Minus,
   Package,
   Pencil,
@@ -17,6 +18,7 @@ import Spinner from "../../components/ui/Spinner";
 import StockBadge from "../../components/ui/StockBadge";
 import useAuth from "../../hooks/useAuth";
 import useCart from "../../hooks/useCart";
+import useWishlist from "../../hooks/useWishlist";
 import productService from "../../services/productService";
 import { formatCurrency } from "../../utils/format";
 
@@ -25,6 +27,8 @@ export default function ProductDetails() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { addToCart } = useCart();
+  const { isWishlisted, isPending, isWishlistReady, toggleWishlist } =
+    useWishlist();
 
   const [product, setProduct] = useState(null);
   const [quantity, setQuantity] = useState(1);
@@ -68,6 +72,8 @@ export default function ProductDetails() {
 
   const outOfStock = product.quantity === 0;
   const maxQuantity = Math.max(product.quantity, 1);
+  const saved = isWishlisted(product._id);
+  const wishlistPending = isPending(product._id);
 
   const changeQuantity = (next) => {
     setQuantity(Math.max(1, Math.min(next, maxQuantity)));
@@ -188,6 +194,21 @@ export default function ProductDetails() {
               >
                 Buy now
               </Button>
+              {user.role === "customer" && (
+                <Button
+                  size="lg"
+                  variant={saved ? "danger-outline" : "outline"}
+                  disabled={wishlistPending || !isWishlistReady}
+                  onClick={() => toggleWishlist(product)}
+                  aria-pressed={saved}
+                >
+                  <Heart
+                    className="h-4 w-4"
+                    fill={saved ? "currentColor" : "none"}
+                  />
+                  {saved ? "Saved" : "Wishlist"}
+                </Button>
+              )}
             </div>
             {!outOfStock && (
               <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">

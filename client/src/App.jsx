@@ -9,6 +9,7 @@ import OrderDetails from "./pages/OrderDetails";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminOrders from "./pages/admin/AdminOrders";
 import AdminProducts from "./pages/admin/AdminProducts";
+import AdminReports from "./pages/admin/AdminReports";
 import CreateProduct from "./pages/admin/CreateProduct";
 import EditProduct from "./pages/admin/EditProduct";
 import Inventory from "./pages/admin/Inventory";
@@ -22,6 +23,8 @@ import CustomerDashboard from "./pages/customer/CustomerDashboard";
 import MyOrders from "./pages/customer/MyOrders";
 import ProductDetails from "./pages/customer/ProductDetails";
 import Profile from "./pages/customer/Profile";
+import Settings from "./pages/Settings";
+import Wishlist from "./pages/Wishlist";
 import { getRoleHome } from "./utils/format";
 
 function HomeRedirect() {
@@ -44,12 +47,14 @@ export default function App() {
             <Route path="/cart" element={<Cart />} />
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/orders" element={<MyOrders />} />
+            <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/profile" element={<Profile />} />
           </Route>
 
           <Route path="/catalog" element={<Catalog />} />
           <Route path="/catalog/:id" element={<ProductDetails />} />
           <Route path="/orders/:id" element={<OrderDetails />} />
+          <Route path="/settings" element={<Settings />} />
 
           <Route element={<RoleRoute roles={["admin", "staff"]} />}>
             <Route path="/admin" element={<AdminDashboard />} />
@@ -59,6 +64,7 @@ export default function App() {
             <Route path="/admin/inventory" element={<Inventory />} />
             <Route path="/admin/orders" element={<AdminOrders />} />
             <Route path="/admin/orders/:id" element={<OrderDetails />} />
+            <Route path="/admin/reports" element={<AdminReports />} />
           </Route>
 
           <Route element={<RoleRoute roles={["admin"]} />}>

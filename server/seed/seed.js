@@ -197,6 +197,18 @@ const seed = async () => {
   console.log("Creating products...");
   const createdProducts = await Product.create(products);
 
+  // Give the main demo customer a few saved products so the wishlist page is
+  // not empty on a fresh seed.
+  const demoWishlist = [
+    createdProducts[0]._id,
+    createdProducts[4]._id,
+    createdProducts[7]._id,
+  ];
+  await User.updateOne(
+    { _id: createdUsers[2]._id },
+    { $set: { wishlist: demoWishlist } }
+  );
+
   console.log("Creating orders...");
   for (const plan of orderPlans) {
     const orderItems = plan.items.map(([productIndex, quantity]) => {
@@ -225,10 +237,12 @@ const seed = async () => {
       paymentStatus: isCancelled ? "Refunded" : "Paid",
     });
 
-    // Backdate orders so the dashboard and tables look realistic.
+    // Backdate orders so the dashboard, reports and tables look realistic.
+    // Mongoose treats createdAt as immutable, so use the native collection to
+    // write the historical timestamp directly.
     const date = new Date();
     date.setDate(date.getDate() - plan.daysAgo);
-    await Order.updateOne(
+    await Order.collection.updateOne(
       { _id: order._id },
       {
         $set: {
@@ -237,8 +251,7 @@ const seed = async () => {
           paidAt: isCancelled ? null : date,
           refundedAt: isCancelled ? date : null,
         },
-      },
-      { timestamps: false }
+      }
     );
   }
 
@@ -246,6 +259,7 @@ const seed = async () => {
   console.log(`  Users: ${createdUsers.length}`);
   console.log(`  Products: ${createdProducts.length}`);
   console.log(`  Orders: ${orderPlans.length}`);
+  console.log(`  Wishlist items for Priya: ${demoWishlist.length}`);
   console.log("\nDemo accounts");
   console.log("  Admin:    admin@stockflow.com / Admin@123");
   console.log("  Staff:    staff@stockflow.com / Staff@123");

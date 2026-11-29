@@ -56,7 +56,7 @@ Registers global middleware:
 | `morgan()` | Request logging in development |
 | `rateLimit()` | Slows down repeated login attempts |
 
-Then mounts the route groups (including `/api/payments`) and finally the 404 and error handlers.
+Then mounts the route groups (including `/api/dashboard`, `/api/reports`, `/api/payments` and `/api/wishlist`) and finally the 404 and error handlers.
 
 ### Routes
 
@@ -209,6 +209,12 @@ res.cookie("token", token, {
 
 `AuthContext` calls `GET /api/auth/me` once when the app loads. If it succeeds, `user` is set. If it fails, `user` stays `null`. Protected routes wait for `loading` to become false before redirecting, which prevents a flash of the login page.
 
+### Profile and password settings
+
+- `PATCH /api/auth/profile` updates `name` and `email` for the signed-in user. It checks that the new email is not already used by another account.
+- `PATCH /api/auth/password` requires `currentPassword` and `newPassword`, checks the current hash with `comparePassword`, and saves the new password. The Mongoose `pre("save")` hook hashes it.
+- The Settings page updates `AuthContext` immediately after a profile change, so the sidebar and top bar show the new name without a refresh.
+
 ### Logout
 
 The server clears the cookie. The frontend sets `user` to `null` and navigates to `/login`. The cart is stored per user ID, so the next account does not see the previous user's cart.
@@ -230,6 +236,9 @@ Three roles exist: `customer`, `staff`, `admin`.
 | Update order status | — | Yes | Yes |
 | List users / change roles | — | — | Yes |
 | Dashboard | — | Yes | Yes |
+| Reports and CSV export | — | Yes | Yes |
+| Wishlist | Yes | — | — |
+| Account settings | Yes | Yes | Yes |
 
 Backend enforcement:
 
@@ -257,6 +266,7 @@ Frontend enforcement:
 ### User
 
 - `name`, `email` (unique, lowercase), `password` (hashed, `select: false`), `role`
+- `wishlist`: array of Product ObjectIds, used only by customer accounts
 - `timestamps: true` adds `createdAt` and `updatedAt`
 - Method `comparePassword(plainPassword)`
 - `toJSON` transform removes `password` as extra safety
@@ -573,15 +583,18 @@ Stack traces and internal details are not sent to the client. Server errors are 
 ```jsx
 <BrowserRouter>
   <AuthProvider>
-    <CartProvider>
-      <App />
-      <Toaster />
-    </CartProvider>
+    <WishlistProvider>
+      <CartProvider>
+        <App />
+        <Toaster />
+      </CartProvider>
+    </WishlistProvider>
   </AuthProvider>
 </BrowserRouter>
 ```
 
-- `AuthProvider` must wrap `CartProvider` because the cart is scoped to the logged-in user.
+- `AuthProvider` must wrap `WishlistProvider` and `CartProvider` because both are scoped to the logged-in user.
+- `WishlistProvider` loads the customer's saved products once per session and shares the saved IDs with every product card.
 - `Toaster` renders Sonner notifications.
 
 ### Routes
@@ -589,9 +602,9 @@ Stack traces and internal details are not sent to the client. Server errors are 
 `App.jsx` groups routes:
 
 - Public: `/login`, `/register`
-- Any logged-in user: `/catalog`, `/catalog/:id`, `/orders/:id`
-- Customer only: `/dashboard`, `/cart`, `/checkout`, `/orders`, `/profile`
-- Staff + admin: `/admin`, `/admin/products`, `/admin/inventory`, `/admin/orders`
+- Any logged-in user: `/catalog`, `/catalog/:id`, `/orders/:id`, `/settings`
+- Customer only: `/dashboard`, `/cart`, `/checkout`, `/orders`, `/wishlist`, `/profile`
+- Staff + admin: `/admin`, `/admin/products`, `/admin/inventory`, `/admin/orders`, `/admin/reports`
 - Admin only: `/admin/users`
 
 Nested `RoleRoute` elements render an `<Outlet />` only when the role is allowed.
@@ -602,6 +615,7 @@ Components never call Axios directly. They call functions such as:
 
 ```js
 const data = await productService.getProducts({ search, page });
+const report = await reportService.getReport({ range: "30d" });
 ```
 
 `services/api.js` creates one Axios instance:
@@ -633,6 +647,37 @@ If the modal is dismissed, it calls `orderService.cancelPayment(order._id)` so t
 
 The Razorpay key secret is never imported, bundled or read by the frontend. Only the public key ID is returned by `GET /api/payments/config` and `POST /api/orders`.
 
+### Reports page
+
+`client/src/pages/admin/AdminReports.jsx` is available to staff and admins.
+
+- The date picker sends either `range=7d|30d|90d|month|all` or `startDate`/`endDate`.
+- `GET /api/reports` returns summary totals, a revenue trend, order/payment breakdowns, top products, category sales, recent orders and a current inventory snapshot.
+- Revenue counts only orders with `paymentStatus: "Paid"` and excludes cancelled orders. Refunded orders are reported separately.
+- The chart fills missing days or months with zero so the trend stays continuous.
+- "Export CSV" builds a file from the report already loaded on screen. It does not expose any extra data.
+
+Reports use `Asia/Kolkata` for calendar grouping, so a late-night sale appears on the correct Indian date even if the server runs in another timezone.
+
+### Wishlist page
+
+`client/src/pages/Wishlist.jsx` is customer-only and reads its products from `WishlistContext`.
+
+- `GET /api/wishlist` populates saved product IDs with current product data.
+- `POST /api/wishlist/:productId` uses `$addToSet`, so clicking the heart twice does not create duplicates.
+- `DELETE /api/wishlist/:productId` uses `$pull`.
+- Deleted products are filtered out, so the page never renders an empty card.
+- The heart button appears on catalog cards and product details. It is disabled until the wishlist has loaded.
+
+### Settings page
+
+`client/src/pages/Settings.jsx` is available to every signed-in role.
+
+- Profile form: name and email, validated with Zod and again by Mongoose.
+- Password form: current password, new password and confirmation. The current password is checked on the server.
+- Email changes are checked against other accounts, so two users cannot share an email.
+- Password changes keep the current session; the JWT remains valid until it expires.
+
 ### Contexts
 
 **AuthContext**
@@ -649,6 +694,13 @@ The Razorpay key secret is never imported, bundled or read by the frontend. Only
 - Derived `itemCount` and `subtotal` via `useMemo`
 - Quantities are clamped to the stock snapshot; the backend still revalidates.
 - Toasts are shown for add/limit feedback.
+
+**WishlistContext**
+
+- Loads the customer's wishlist from `/api/wishlist` when the signed-in user changes.
+- Exposes `items`, `wishlistCount`, `isWishlisted`, `isPending` and `toggleWishlist`.
+- Staff/admin and logged-out visitors get an empty, ready wishlist.
+- The API response replaces local state, so the heart state always matches the server.
 
 ### UI components
 

@@ -29,6 +29,15 @@ const userSchema = new mongoose.Schema(
       enum: ROLES,
       default: "customer",
     },
+    // Products a customer has saved for later. Staff and admin accounts do not
+    // use this field, but keeping it on the user document makes the wishlist
+    // naturally private to each account.
+    wishlist: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Product",
+      },
+    ],
   },
   { timestamps: true }
 );

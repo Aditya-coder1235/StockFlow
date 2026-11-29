@@ -20,6 +20,23 @@ export const getMe = async () => {
   return data;
 };
 
-const authService = { login, register, logout, getMe };
+export const updateProfile = async (payload) => {
+  const { data } = await api.patch("/auth/profile", payload);
+  return data;
+};
+
+export const changePassword = async (payload) => {
+  const { data } = await api.patch("/auth/password", payload);
+  return data;
+};
+
+const authService = {
+  login,
+  register,
+  logout,
+  getMe,
+  updateProfile,
+  changePassword,
+};
 
 export default authService;

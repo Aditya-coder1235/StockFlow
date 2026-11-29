@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  Heart,
   IndianRupee,
   Package,
   ShoppingBag,
@@ -21,6 +22,7 @@ import { Skeleton } from "../../components/ui/Skeleton";
 import StatCard from "../../components/ui/StatCard";
 import useAuth from "../../hooks/useAuth";
 import useCart from "../../hooks/useCart";
+import useWishlist from "../../hooks/useWishlist";
 import orderService from "../../services/orderService";
 import productService from "../../services/productService";
 import { formatCurrency, formatDate, shortOrderId, totalOrderItems } from "../../utils/format";
@@ -35,6 +37,7 @@ const greeting = () => {
 export default function CustomerDashboard() {
   const { user } = useAuth();
   const { itemCount } = useCart();
+  const { wishlistCount } = useWishlist();
   const [data, setData] = useState(null);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -88,6 +91,7 @@ export default function CustomerDashboard() {
   const quickActions = [
     { label: "Browse products", to: "/catalog", icon: ShoppingBag },
     { label: `View cart (${itemCount})`, to: "/cart", icon: ShoppingCart },
+    { label: `Wishlist (${wishlistCount})`, to: "/wishlist", icon: Heart },
     { label: "My orders", to: "/orders", icon: ClipboardList },
     { label: "My profile", to: "/profile", icon: UserRound },
   ];

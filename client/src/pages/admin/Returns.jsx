@@ -6,6 +6,7 @@ import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import EmptyState from "../../components/ui/EmptyState";
 import ErrorState from "../../components/ui/ErrorState";
+import Modal from "../../components/ui/Modal";
 import PageHeader from "../../components/ui/PageHeader";
 import { getErrorMessage } from "../../services/api";
 import * as returns from "../../services/returnService";
@@ -13,16 +14,16 @@ import { formatCurrency, formatDate, shortOrderId } from "../../utils/format";
 
 const statuses = ["All", "Requested", "Approved", "Receiving", "Received", "Completed", "Rejected"];
 const tone = {
-  Requested: "bg-amber-50 text-amber-700 ring-amber-200",
-  Approved: "bg-blue-50 text-blue-700 ring-blue-200",
-  Receiving: "bg-sky-50 text-sky-700 ring-sky-200",
-  Received: "bg-violet-50 text-violet-700 ring-violet-200",
-  Rejected: "bg-rose-50 text-rose-700 ring-rose-200",
-  Completed: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  Requested: "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-900",
+  Approved: "bg-blue-50 text-blue-700 ring-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:ring-blue-900",
+  Receiving: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:ring-sky-900",
+  Received: "bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-950/50 dark:text-violet-300 dark:ring-violet-900",
+  Rejected: "bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:ring-rose-900",
+  Completed: "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-900",
 };
 
 function StatusPill({ status }) {
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tone[status] || "bg-slate-50 text-slate-700 ring-slate-200"}`}>{status}</span>;
+  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${tone[status] || "bg-slate-50 text-slate-700 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700"}`}>{status}</span>;
 }
 
 function FieldLabel({ children }) {
@@ -37,6 +38,7 @@ export default function Returns() {
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState(null);
+  const [refundDialog, setRefundDialog] = useState(null);
   const [staffNote, setStaffNote] = useState("");
   const [inspectionLines, setInspectionLines] = useState([]);
 
@@ -59,6 +61,7 @@ export default function Returns() {
     try {
       await action();
       setDialog(null);
+      setRefundDialog(null);
       await load();
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -136,12 +139,20 @@ export default function Returns() {
     }
   };
 
-  const manualRefund = (request) => {
-    const reference = window.prompt("Record the offline refund reference:");
-    if (!reference?.trim()) return;
-    const note = window.prompt("Optional note:", "") || "";
+  const manualRefund = (request) => setRefundDialog({ request, reference: "", note: "" });
+
+  const submitManualRefund = (event) => {
+    event.preventDefault();
+    if (!refundDialog.reference.trim()) {
+      toast.error("Add an offline refund reference");
+      return;
+    }
+    const { request, reference, note } = refundDialog;
     return run(request, async () => {
-      await returns.recordManualRefund(request._id, { reference: reference.trim(), staffNote: note });
+      await returns.recordManualRefund(request._id, {
+        reference: reference.trim(),
+        staffNote: note.trim(),
+      });
       toast.success("Manual refund recorded");
     });
   };
@@ -249,15 +260,15 @@ export default function Returns() {
       </Card>)}
     </div>}
 
-    {dialog && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
-      <form onSubmit={submitDialog} className="my-auto w-full max-w-xl rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10">
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
-          <div><h2 className="text-lg font-bold text-slate-900">{dialog.type === "review" ? `${dialog.decision} request` : "Receive and inspect return"}</h2><p className="mt-1 text-xs text-slate-500">Order {shortOrderId(dialog.request.order?._id || "")} · {dialog.request.customer?.name || "Customer"}</p></div>
-          <button type="button" onClick={() => setDialog(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close dialog"><X className="h-5 w-5" /></button>
+    {dialog && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4 dark:bg-black/70" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
+      <form onSubmit={submitDialog} className="my-auto w-full max-w-xl rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10 dark:bg-slate-900 dark:ring-slate-700">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+          <div><h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{dialog.type === "review" ? `${dialog.decision} request` : "Receive and inspect return"}</h2><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Order {shortOrderId(dialog.request.order?._id || "")} · {dialog.request.customer?.name || "Customer"}</p></div>
+          <button type="button" onClick={() => setDialog(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100" aria-label="Close dialog"><X className="h-5 w-5" /></button>
         </div>
         <div className="max-h-[65vh] space-y-4 overflow-y-auto p-5">
           {dialog.type === "review" ? <>
-            <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs font-semibold text-slate-500">Customer request</p><p className="mt-1 text-sm text-slate-700">{dialog.request.reason}</p></div>
+            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><p className="text-xs font-semibold text-slate-500">Customer request</p><p className="mt-1 text-sm text-slate-700">{dialog.request.reason}</p></div>
             <label className="block"><FieldLabel>{dialog.decision === "Rejected" ? "Reason for rejection (required)" : "Note for staff (optional)"}</FieldLabel><textarea className="input min-h-24 resize-y" value={staffNote} onChange={(event) => setStaffNote(event.target.value)} maxLength={500} required={dialog.decision === "Rejected"} placeholder={dialog.decision === "Rejected" ? "Explain why this request cannot be approved" : "Add an internal note"} /></label>
             <p className="text-right text-[11px] text-slate-400">{staffNote.length}/500</p>
           </> : <>
@@ -273,7 +284,7 @@ export default function Returns() {
             <label className="block"><FieldLabel>Staff note (optional)</FieldLabel><textarea className="input min-h-20 resize-y" value={staffNote} onChange={(event) => setStaffNote(event.target.value)} maxLength={500} placeholder="Add a note about this inspection" /></label>
           </>}
         </div>
-        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
+        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4 dark:border-slate-800">
           <Button type="button" variant="outline" onClick={() => setDialog(null)}>Cancel</Button>
           <Button type="submit" variant={dialog.type === "review" && dialog.decision === "Rejected" ? "danger" : "primary"} loading={busyId === dialog.request._id}>
             {dialog.type === "review" ? (dialog.decision === "Approved" ? "Approve request" : "Reject request") : "Confirm receipt"}
@@ -281,5 +292,55 @@ export default function Returns() {
         </div>
       </form>
     </div>}
+
+    {refundDialog && (
+      <form onSubmit={submitManualRefund}>
+        <Modal
+          open
+          onClose={() => setRefundDialog(null)}
+          size="sm"
+          title="Record offline refund"
+          description={`Order ${shortOrderId(refundDialog.request.order?._id || "")}`}
+          footer={
+            <>
+              <Button type="button" variant="outline" onClick={() => setRefundDialog(null)} disabled={busyId === refundDialog.request._id}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={busyId === refundDialog.request._id}>
+                Save refund
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <label className="block">
+              <FieldLabel>Refund reference (required)</FieldLabel>
+              <input
+                autoFocus
+                className="input"
+                maxLength={120}
+                value={refundDialog.reference}
+                onChange={(event) =>
+                  setRefundDialog((dialog) => ({ ...dialog, reference: event.target.value }))
+                }
+                placeholder="e.g. UPI reference or receipt number"
+              />
+            </label>
+            <label className="block">
+              <FieldLabel>Optional note</FieldLabel>
+              <textarea
+                className="input min-h-20 resize-y"
+                maxLength={500}
+                value={refundDialog.note}
+                onChange={(event) =>
+                  setRefundDialog((dialog) => ({ ...dialog, note: event.target.value }))
+                }
+                placeholder="Add context for the finance team"
+              />
+            </label>
+          </div>
+        </Modal>
+      </form>
+    )}
   </div>;
 }

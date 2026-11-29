@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import AuthLayout from "../../components/layout/AuthLayout";
 import Button from "../../components/ui/Button";
+import GoogleSignInButton from "../../components/ui/GoogleSignInButton";
 import Input from "../../components/ui/Input";
 import useAuth from "../../hooks/useAuth";
 import { getErrorMessage } from "../../services/api";
@@ -143,6 +144,20 @@ export default function Register() {
             Create account
           </Button>
         </form>
+
+        <div className="mt-6">
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-slate-200" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-white px-2 text-slate-400">or continue with</span>
+            </div>
+          </div>
+          <div className="mt-4">
+            <GoogleSignInButton />
+          </div>
+        </div>
 
         <p className="mt-5 text-center text-sm text-slate-500">
           Already have an account?{" "}

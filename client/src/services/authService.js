@@ -10,6 +10,11 @@ export const register = async (payload) => {
   return data;
 };
 
+export const googleLogin = async (idToken) => {
+  const { data } = await api.post("/auth/google", { idToken });
+  return data;
+};
+
 export const logout = async () => {
   const { data } = await api.post("/auth/logout");
   return data;
@@ -33,6 +38,7 @@ export const changePassword = async (payload) => {
 const authService = {
   login,
   register,
+  googleLogin,
   logout,
   getMe,
   updateProfile,

@@ -1,3 +1,4 @@
+import { OAuth2Client } from "google-auth-library";
 import User from "../models/User.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
@@ -8,6 +9,7 @@ const publicUser = (user) => ({
   name: user.name,
   email: user.email,
   role: user.role,
+  authProvider: user.authProvider || "password",
   createdAt: user.createdAt,
 });
 
@@ -66,6 +68,68 @@ export const login = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     message: "Logged in successfully",
+    user: publicUser(user),
+  });
+});
+
+// POST /api/auth/google
+export const googleLogin = asyncHandler(async (req, res) => {
+  const { idToken } = req.body || {};
+  if (typeof idToken !== "string" || !idToken) {
+    throw new ApiError(400, "Google ID token is required");
+  }
+
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) {
+    throw new ApiError(503, "Google Sign-In is not configured on the server.");
+  }
+
+  let payload;
+  try {
+    const ticket = await new OAuth2Client(clientId).verifyIdToken({
+      idToken,
+      audience: clientId,
+    });
+    payload = ticket.getPayload();
+  } catch {
+    throw new ApiError(401, "Invalid or expired Google sign-in token");
+  }
+
+  if (!payload?.email || payload.email_verified !== true) {
+    throw new ApiError(403, "A verified Google email is required");
+  }
+
+  const email = payload.email.toLowerCase();
+  const googleId = payload.sub;
+  let user = await User.findOne({ googleId });
+
+  if (user && user.email !== email) {
+    throw new ApiError(409, "This Google account is linked to a different email");
+  }
+
+  if (!user) {
+    user = await User.findOne({ email });
+    if (user) {
+      if (user.googleId && user.googleId !== googleId) {
+        throw new ApiError(409, "This email is already linked to another Google account");
+      }
+      user.googleId = googleId;
+    } else {
+      user = new User({
+        name: (payload.name || email.split("@")[0]).slice(0, 60),
+        email,
+        googleId,
+        authProvider: "google",
+      });
+    }
+    await user.save();
+  }
+
+  sendTokenCookie(res, user._id);
+
+  res.json({
+    success: true,
+    message: "Logged in with Google successfully",
     user: publicUser(user),
   });
 });
@@ -158,7 +222,16 @@ export const changePassword = asyncHandler(async (req, res) => {
 
   // The password field is excluded by default, so explicitly select it.
   const user = await User.findById(req.user._id).select("+password");
-  if (!user || !(await user.comparePassword(currentPassword))) {
+  if (!user) {
+    throw new ApiError(404, "User not found");
+  }
+  if (!user.password) {
+    throw new ApiError(
+      400,
+      "This account signs in with Google and has no password to change."
+    );
+  }
+  if (!(await user.comparePassword(currentPassword))) {
     throw new ApiError(401, "Current password is incorrect");
   }
 

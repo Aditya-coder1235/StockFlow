@@ -182,6 +182,18 @@ export default function Settings() {
           </form>
         </Card>
 
+        {user.authProvider === "google" ? (
+          <Card>
+            <CardHeader
+              title="Google account"
+              description="This account signs in with Google, so there is no StockFlow password to change."
+            />
+            <div className="p-5 text-sm leading-6 text-slate-500">
+              Continue with the Google button on the login page. You can still update
+              your profile details here.
+            </div>
+          </Card>
+        ) : (
         <Card>
           <CardHeader
             title="Change password"
@@ -241,6 +253,7 @@ export default function Settings() {
             </div>
           </form>
         </Card>
+        )}
 
         <p className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs leading-5 text-slate-500">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />

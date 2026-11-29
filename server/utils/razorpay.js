@@ -86,13 +86,23 @@ export const verifyWebhookSignature = (rawBody, signature) => {
   return safeEqualHex(expected, signature);
 };
 
-export const refundRazorpayPayment = async (paymentId, { amount, notes }) => {
+export const refundRazorpayPayment = async (paymentId, { amount, notes, receipt, idempotencyKey }) => {
   try {
     const razorpay = getRazorpayClient();
-    return await razorpay.payments.refund(paymentId, {
+    const params = {
       amount: Math.round(amount),
       notes,
-    });
+      ...(receipt ? { receipt } : {}),
+    };
+    if (idempotencyKey) {
+      const response = await razorpay.api.rq.post(
+        `/v1/payments/${paymentId}/refund`,
+        params,
+        { headers: { "X-Refund-Idempotency": idempotencyKey } }
+      );
+      return response.data;
+    }
+    return await razorpay.payments.refund(paymentId, params);
   } catch (error) {
     if (error instanceof ApiError) throw error;
     console.error(
@@ -103,5 +113,15 @@ export const refundRazorpayPayment = async (paymentId, { amount, notes }) => {
       502,
       "The payment could not be refunded. Please retry, or refund it from the Razorpay dashboard."
     );
+  }
+};
+
+export const fetchRazorpayRefund = async (refundId, paymentId) => {
+  try {
+    return await getRazorpayClient().refunds.fetch(refundId, { payment_id: paymentId });
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    console.error("Razorpay refund lookup failed:", error?.error?.description || error?.message || error);
+    throw new ApiError(502, "Could not refresh the refund status. Please retry.");
   }
 };

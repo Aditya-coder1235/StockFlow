@@ -30,6 +30,7 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Create, view, edit and delete products
 - Inventory management with quick `+ / -` adjustments and threshold editing
 - View all orders, payment status and update order status
+- Review return and exchange requests, inspect received items, restock sellable returns, issue online refunds or record offline refunds, and track exchange fulfilment
 - Reports page with date filters, revenue trends, payment/order breakdowns, top products, category sales and CSV export
 - Automated restock suggestions based on low-stock thresholds and paid sales history, with reorder quantities and estimated costs
 - View all registered users and change roles
@@ -43,6 +44,7 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Update stock quantities and low-stock thresholds
 - View all customer orders and update order status
 - Open the same sales, payment and inventory reports as an admin
+- Review return/exchange requests, receive and inspect items, record stock disposition, process refunds and complete exchanges
 - Review automated restock suggestions and add the suggested units to stock
 - Update your own name, email and password from Settings
 - **Cannot** delete products, manage users or change roles
@@ -50,6 +52,7 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 ### Customer
 
 - Register, log in and log out
+- Sign in or register with Google using OAuth 2.0
 - Browse and search the catalog
 - Filter by category and sort by name, price, stock or newest
 - View product details and stock status
@@ -58,6 +61,7 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Checkout with Razorpay test-mode payments (cards, UPI, netbanking, wallets)
 - View order history and payment status
 - View order details and follow status from Pending to Delivered
+- Request a partial refund or replace returned units with the same product after delivery; track review, inspection and refund status
 - Cancel an unpaid order to release reserved stock
 - View a read-only profile with a shortcut to account settings
 
@@ -77,6 +81,8 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Unpaid orders expire after 15 minutes and their reserved stock is released automatically.
 - Cancelling an order returns its items to stock.
 - Cancelling a paid order attempts a Razorpay refund before releasing stock. Seeded demo orders have no real payment ID, so they are marked refunded directly.
+- Return requests are limited to delivered, paid order quantities. Staff approval and receipt inspection are required before restocking or issuing a refund. Exchanges replace each returned unit with the same product and reserve that SKU only when the return is received.
+- Online return refunds are partial Razorpay refunds tied to an idempotent return reference. Offline or seeded orders can be completed by recording a manual refund reference.
 - Unpaid orders cannot be moved to Processing, Shipped or Delivered.
 - Cancelled orders cannot be reopened and delivered orders cannot be cancelled.
 - SKUs and emails are unique.
@@ -217,13 +223,16 @@ For webhook testing, expose the local API with a tunnel such as ngrok and set th
 https://your-tunnel.example/api/payments/webhook
 ```
 
-Subscribe to `payment.captured`, `payment.failed` and `order.paid`. Copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET` and restart the server. The frontend signature check works without a webhook, but the webhook is the reliable backup when a browser closes mid-payment.
+Subscribe to `payment.captured`, `payment.failed`, `order.paid`, `refund.processed` and `refund.failed`. Copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET` and restart the server. Pending return refunds can also be refreshed from the Razorpay API in the staff Returns page.
 
 `client/.env`:
 
 ```env
 VITE_API_URL=http://localhost:5000/api
+VITE_GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
 ```
+
+For Google Sign-In, create an OAuth 2.0 Client ID of type **Web application** in Google Cloud with `http://localhost:5173` as an authorized JavaScript origin. Put the same Client ID in `GOOGLE_CLIENT_ID` (`server/.env`) and `VITE_GOOGLE_CLIENT_ID` (`client/.env`). The browser sends Google's ID token to the server, which verifies it and issues the usual JWT cookie; no client secret is needed.
 
 > `.env` files are ignored by Git. Only `.env.example` files are committed.
 
@@ -308,6 +317,7 @@ Successful example:
 | --- | --- | --- | --- |
 | POST | `/api/auth/register` | Public | Register a customer account |
 | POST | `/api/auth/login` | Public | Log in and set the JWT cookie |
+| POST | `/api/auth/google` | Public | Verify a Google ID token, create/link the user and set the JWT cookie |
 | POST | `/api/auth/logout` | Public | Clear the auth cookie |
 | GET | `/api/auth/me` | Logged in | Return the current user |
 | PATCH | `/api/auth/profile` | Logged in | Update name and email |
@@ -350,6 +360,22 @@ Product query parameters: `search`, `category`, `stock` (`in`, `low`, `out`), `s
 | POST | `/api/payments/webhook` | Razorpay | Verify webhook signature and update payment status |
 
 `POST /api/orders` returns the local order plus a `payment` object containing the public key ID, Razorpay order ID, amount in paise and currency. The browser opens Razorpay Checkout with those values, then sends the callback fields to `/payment/verify`.
+
+### Returns and exchanges
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| POST | `/api/returns/orders/:orderId` | Customer owner | Request a partial refund or same-product exchange for a delivered, paid order |
+| GET | `/api/returns/order/:orderId` | Customer owner, Staff, Admin | View requests for an order |
+| GET | `/api/returns` | Staff, Admin | Review the return queue |
+| PATCH | `/api/returns/:id/review` | Staff, Admin | Approve or reject a request |
+| PATCH | `/api/returns/:id/receive` | Staff, Admin | Inspect received condition and restock sellable items |
+| POST | `/api/returns/:id/refund` | Staff, Admin | Issue an idempotent partial Razorpay refund |
+| POST | `/api/returns/:id/manual-refund` | Staff, Admin | Record an offline refund reference |
+| POST | `/api/returns/:id/refresh-refund` | Staff, Admin | Refresh a pending Razorpay refund |
+| PATCH | `/api/returns/:id/complete-exchange` | Staff, Admin | Mark a reserved replacement shipment fulfilled |
+
+Razorpay return refunds use its `X-Refund-Idempotency` header so retrying an uncertain request with the same return ID does not create a duplicate refund.
 
 The webhook needs the **raw** request body for signature verification. `server/app.js` keeps `req.rawBody` while parsing JSON, so the signature check is not affected by normal body parsing.
 
@@ -447,6 +473,7 @@ Razorpay can also call `POST /api/payments/webhook`. The endpoint:
 - Handles `payment.captured` and `order.paid` by marking the order paid (idempotent).
 - Handles `payment.failed` by recording the failure.
 - If a payment arrives after the local order was cancelled or expired, it records the payment and attempts an automatic refund.
+- Handles `refund.processed` and `refund.failed` updates for return refunds.
 
 The webhook is optional for local development but recommended for production because it confirms payments even if the customer closes the browser after paying.
 

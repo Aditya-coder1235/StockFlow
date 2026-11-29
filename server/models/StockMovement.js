@@ -4,7 +4,7 @@ const stockMovementSchema = new mongoose.Schema({
   product: { type: mongoose.Schema.Types.ObjectId, ref: "Product", index: true },
   productName: { type: String, required: true },
   sku: { type: String, required: true },
-  type: { type: String, enum: ["Adjustment", "Purchase receipt", "Sale reservation", "Order cancellation", "Initial stock"], required: true },
+  type: { type: String, enum: ["Adjustment", "Purchase receipt", "Sale reservation", "Order cancellation", "Initial stock", "Customer return", "Exchange reservation"], required: true },
   quantityChange: { type: Number, required: true },
   quantityBefore: { type: Number, required: true },
   quantityAfter: { type: Number, required: true },
@@ -13,6 +13,7 @@ const stockMovementSchema = new mongoose.Schema({
   performedByName: { type: String, default: "System" },
   purchaseOrder: { type: mongoose.Schema.Types.ObjectId, ref: "PurchaseOrder", default: null },
   order: { type: mongoose.Schema.Types.ObjectId, ref: "Order", default: null },
+  returnRequest: { type: mongoose.Schema.Types.ObjectId, ref: "ReturnRequest", default: null },
 }, { timestamps: true });
 
 stockMovementSchema.index({ createdAt: -1 });

@@ -15,6 +15,7 @@ import reportRoutes from "./routes/reportRoutes.js";
 import restockRoutes from "./routes/restockRoutes.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
 import wishlistRoutes from "./routes/wishlistRoutes.js";
+import supplyRoutes from "./routes/supplyRoutes.js";
 import { notFound, errorHandler } from "./middleware/error.js";
 
 const app = express();
@@ -65,6 +66,7 @@ app.use("/api/auth/password", authLimiter);
 app.use("/api/auth", authRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/inventory", inventoryRoutes);
+app.use("/api/supply", supplyRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/dashboard", dashboardRoutes);

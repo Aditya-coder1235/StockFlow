@@ -10,6 +10,11 @@ export const updateInventory = async (productId, payload) => {
   return data;
 };
 
-const inventoryService = { getInventory, updateInventory };
+export const getStockMovements = async (params = {}) => {
+  const { data } = await api.get("/inventory/movements", { params });
+  return data;
+};
+
+const inventoryService = { getInventory, updateInventory, getStockMovements };
 
 export default inventoryService;

@@ -90,6 +90,7 @@ export default function RestockSuggestions() {
     try {
       const result = await inventoryService.updateInventory(restockItem.productId, {
         adjustment: restockItem.suggestedQuantity,
+        reason: "Applied restock suggestion",
       });
       toast.success(
         `Added ${restockItem.suggestedQuantity} units of ${restockItem.name}. Stock is now ${result.product.quantity}.`

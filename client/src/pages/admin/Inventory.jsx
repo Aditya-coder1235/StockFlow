@@ -35,6 +35,7 @@ const statusLabels = {
 
 export default function Inventory() {
   const [products, setProducts] = useState([]);
+  const [movements, setMovements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -42,7 +43,7 @@ export default function Inventory() {
 
   const [adjustingId, setAdjustingId] = useState(null);
   const [editing, setEditing] = useState(null);
-  const [editForm, setEditForm] = useState({ quantity: 0, lowStockThreshold: 5 });
+  const [editForm, setEditForm] = useState({ quantity: 0, lowStockThreshold: 5, reason: "" });
   const [saving, setSaving] = useState(false);
 
   const loadInventory = async () => {
@@ -51,6 +52,8 @@ export default function Inventory() {
     try {
       const data = await inventoryService.getInventory();
       setProducts(data.products);
+      const movementData = await inventoryService.getStockMovements({ limit: 20 });
+      setMovements(movementData.movements);
     } catch (err) {
       setError(err.response?.data?.message || "Could not load inventory.");
     } finally {
@@ -97,10 +100,13 @@ export default function Inventory() {
 
   const adjustStock = async (product, adjustment) => {
     if (product.quantity + adjustment < 0) return;
+    const reason = window.prompt(`Reason for ${adjustment > 0 ? "adding to" : "removing from"} ${product.name} stock:`);
+    if (!reason?.trim()) return;
     setAdjustingId(product._id);
     try {
       const data = await inventoryService.updateInventory(product._id, {
         adjustment,
+        reason: reason.trim(),
       });
       applyProductUpdate(data.product);
       toast.success(`${product.name} now has ${data.product.quantity} units`);
@@ -116,6 +122,7 @@ export default function Inventory() {
     setEditForm({
       quantity: product.quantity,
       lowStockThreshold: product.lowStockThreshold,
+      reason: "",
     });
   };
 
@@ -129,12 +136,17 @@ export default function Inventory() {
       toast.error("Quantity and threshold must be whole numbers of 0 or more");
       return;
     }
+    if (Number(editForm.quantity) !== editing.quantity && !editForm.reason.trim()) {
+      toast.error("Add a reason for changing the stock quantity");
+      return;
+    }
 
     setSaving(true);
     try {
       const data = await inventoryService.updateInventory(editing._id, {
         quantity: Number(editForm.quantity),
         lowStockThreshold: Number(editForm.lowStockThreshold),
+        reason: editForm.reason,
       });
       applyProductUpdate(data.product);
       toast.success("Inventory updated");
@@ -418,6 +430,22 @@ export default function Inventory() {
         </p>
       </div>
 
+      <Card className="mt-6 overflow-hidden">
+        <div className="border-b border-slate-100 px-5 py-4">
+          <h2 className="font-bold text-slate-900">Recent stock movements</h2>
+          <p className="mt-1 text-xs text-slate-500">Quantity changes with the reason, time, and person responsible.</p>
+        </div>
+        {movements.length === 0 ? <p className="p-5 text-sm text-slate-500">No stock movements recorded yet.</p> : <div className="overflow-x-auto">
+          <table className="w-full text-left"><thead className="bg-slate-50"><tr><th className="table-th">Product</th><th className="table-th">Change</th><th className="table-th">Reason</th><th className="table-th">Changed by</th><th className="table-th">When</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">{movements.map((movement) => <tr key={movement._id}>
+              <td className="table-td"><p className="font-medium text-slate-900">{movement.productName}</p><p className="text-xs text-slate-500">{movement.sku}</p></td>
+              <td className="table-td"><span className={movement.quantityChange > 0 ? "font-semibold text-emerald-700" : "font-semibold text-rose-700"}>{movement.quantityChange > 0 ? "+" : ""}{movement.quantityChange}</span><span className="ml-2 text-xs text-slate-500">{movement.quantityBefore} → {movement.quantityAfter}</span></td>
+              <td className="table-td text-slate-600">{movement.reason}</td><td className="table-td text-slate-600">{movement.performedByName}</td><td className="table-td text-xs text-slate-500">{new Date(movement.createdAt).toLocaleString()}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      </Card>
+
       <Modal
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
@@ -444,7 +472,7 @@ export default function Inventory() {
             onChange={(event) =>
               setEditForm((form) => ({ ...form, quantity: event.target.value }))
             }
-            hint="This replaces the current quantity."
+            hint="This replaces the current quantity. A reason is required if it changes."
           />
           <Input
             label="Low-stock threshold"
@@ -460,6 +488,9 @@ export default function Inventory() {
             }
             hint="Show a warning at or below this number."
           />
+        </div>
+        <div className="mt-4">
+          <Input label="Reason for stock change" value={editForm.reason} onChange={(event) => setEditForm((form) => ({ ...form, reason: event.target.value }))} placeholder="e.g. Physical stock count correction" />
         </div>
       </Modal>
     </div>

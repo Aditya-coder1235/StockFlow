@@ -10,6 +10,19 @@
       content="StockFlow keeps products, stock and customer orders moving together in one clear workspace."
     />
     <title>StockFlow — A better flow for your shop</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("stockflow-theme");
+          var dark =
+            saved === "dark" ||
+            (saved !== "light" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+          document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        } catch (error) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

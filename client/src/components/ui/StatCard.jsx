@@ -1,10 +1,15 @@
 const tones = {
-  indigo: "bg-indigo-50 text-indigo-600 ring-indigo-100",
-  emerald: "bg-emerald-50 text-emerald-600 ring-emerald-100",
-  amber: "bg-amber-50 text-amber-600 ring-amber-100",
-  red: "bg-red-50 text-red-600 ring-red-100",
-  violet: "bg-violet-50 text-violet-600 ring-violet-100",
-  slate: "bg-slate-100 text-slate-600 ring-slate-200",
+  indigo:
+    "bg-indigo-50 text-indigo-600 ring-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300 dark:ring-indigo-900",
+  emerald:
+    "bg-emerald-50 text-emerald-600 ring-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-900",
+  amber:
+    "bg-amber-50 text-amber-600 ring-amber-100 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-900",
+  red: "bg-red-50 text-red-600 ring-red-100 dark:bg-red-950/50 dark:text-red-300 dark:ring-red-900",
+  violet:
+    "bg-violet-50 text-violet-600 ring-violet-100 dark:bg-violet-950/50 dark:text-violet-300 dark:ring-violet-900",
+  slate:
+    "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
 };
 
 export default function StatCard({ label, value, hint, icon: Icon, tone = "indigo" }) {

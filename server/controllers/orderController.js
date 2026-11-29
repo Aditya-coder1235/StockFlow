@@ -2,9 +2,11 @@ import mongoose from "mongoose";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import StockMovement from "../models/StockMovement.js";
+import ReturnRequest from "../models/ReturnRequest.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { ORDER_STATUSES } from "../utils/constants.js";
+import { notifyCustomerOrderUpdate } from "../utils/orderNotifications.js";
 import {
   createRazorpayOrder,
   isRazorpayConfigured,
@@ -185,6 +187,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     throw error;
   }
 
+  await notifyCustomerOrderUpdate(order);
   await populateOrder(order);
 
   res.status(201).json({
@@ -267,6 +270,10 @@ export const verifyOrderPayment = asyncHandler(async (req, res) => {
   }
 
   await order.save();
+  await notifyCustomerOrderUpdate(order, {
+    title: "Payment received",
+    message: `Payment was confirmed for order #${order._id.toString().slice(-8).toUpperCase()}. The store is preparing your order.`,
+  });
   await populateOrder(order);
 
   res.json({
@@ -317,6 +324,7 @@ export const cancelUnpaidOrder = asyncHandler(async (req, res) => {
   order.paymentExpiresAt = null;
   order.paymentFailureReason = "Payment cancelled before completion";
   await order.save();
+  await notifyCustomerOrderUpdate(order);
   await populateOrder(order);
 
   res.json({
@@ -356,9 +364,26 @@ export const getMyOrders = asyncHandler(async (req, res) => {
     ]),
   ]);
 
+  const returnRequests = orders.length
+    ? await ReturnRequest.find({ order: { $in: orders.map((order) => order._id) } })
+        .select("order type status refundStatus createdAt")
+        .sort({ createdAt: -1 })
+        .lean()
+    : [];
+  const returnsByOrder = new Map();
+  for (const request of returnRequests) {
+    const key = request.order.toString();
+    if (!returnsByOrder.has(key)) returnsByOrder.set(key, []);
+    returnsByOrder.get(key).push({ type: request.type, status: request.status, refundStatus: request.refundStatus });
+  }
+  const ordersWithReturns = orders.map((order) => ({
+    ...order.toObject(),
+    returnRequests: returnsByOrder.get(order._id.toString()) || [],
+  }));
+
   res.json({
     success: true,
-    orders,
+    orders: ordersWithReturns,
     stats: {
       totalOrders: await Order.countDocuments({ customer: req.user._id }),
       pendingOrders,
@@ -418,7 +443,8 @@ export const getOrderById = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Order not found");
   }
 
-  const isOwner = order.customer._id.toString() === req.user._id.toString();
+  const customerId = order.customer?._id?.toString() || order.customer?.toString();
+  const isOwner = customerId === req.user._id.toString();
   const isStaff = req.user.role === "admin" || req.user.role === "staff";
 
   if (!isOwner && !isStaff) {
@@ -487,6 +513,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
 
   order.status = status;
   await order.save();
+  await notifyCustomerOrderUpdate(order);
   await order.populate("customer", "name email");
 
   const refunded = status === "Cancelled" && order.paymentStatus === "Refunded";
@@ -539,6 +566,7 @@ export const expireUnpaidOrders = async () => {
     } catch (error) {
       console.error(`Could not restore stock for expired order ${claimed._id}:`, error);
     }
+    await notifyCustomerOrderUpdate(claimed);
   }
 
   if (count > 0) {

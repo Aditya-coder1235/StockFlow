@@ -42,6 +42,7 @@ export default function Inventory() {
   const [statusFilter, setStatusFilter] = useState("all");
 
   const [adjustingId, setAdjustingId] = useState(null);
+  const [adjustmentDialog, setAdjustmentDialog] = useState(null);
   const [editing, setEditing] = useState(null);
   const [editForm, setEditForm] = useState({ quantity: 0, lowStockThreshold: 5, reason: "" });
   const [saving, setSaving] = useState(false);
@@ -98,18 +99,28 @@ export default function Inventory() {
     );
   };
 
-  const adjustStock = async (product, adjustment) => {
+  const adjustStock = (product, adjustment) => {
     if (product.quantity + adjustment < 0) return;
-    const reason = window.prompt(`Reason for ${adjustment > 0 ? "adding to" : "removing from"} ${product.name} stock:`);
-    if (!reason?.trim()) return;
+    setAdjustmentDialog({ product, adjustment, reason: "" });
+  };
+
+  const submitAdjustment = async () => {
+    const reason = adjustmentDialog.reason.trim();
+    if (!reason) {
+      toast.error("Add a reason for the stock change");
+      return;
+    }
+
+    const { product, adjustment } = adjustmentDialog;
     setAdjustingId(product._id);
     try {
       const data = await inventoryService.updateInventory(product._id, {
         adjustment,
-        reason: reason.trim(),
+        reason,
       });
       applyProductUpdate(data.product);
       toast.success(`${product.name} now has ${data.product.quantity} units`);
+      setAdjustmentDialog(null);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -445,6 +456,53 @@ export default function Inventory() {
           </table>
         </div>}
       </Card>
+
+      <Modal
+        open={Boolean(adjustmentDialog)}
+        onClose={() => setAdjustmentDialog(null)}
+        size="sm"
+        title={
+          adjustmentDialog
+            ? `${adjustmentDialog.adjustment > 0 ? "Add" : "Remove"} stock`
+            : ""
+        }
+        description={adjustmentDialog ? adjustmentDialog.product.name : ""}
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setAdjustmentDialog(null)}
+              disabled={adjustingId === adjustmentDialog?.product._id}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={submitAdjustment}
+              loading={adjustingId === adjustmentDialog?.product._id}
+            >
+              Save change
+            </Button>
+          </>
+        }
+      >
+        <Input
+          autoFocus
+          label="Reason for stock change"
+          value={adjustmentDialog?.reason || ""}
+          onChange={(event) =>
+            setAdjustmentDialog((dialog) => ({
+              ...dialog,
+              reason: event.target.value,
+            }))
+          }
+          placeholder={
+            adjustmentDialog?.adjustment > 0
+              ? "e.g. New shipment received"
+              : "e.g. Damaged unit removed"
+          }
+          hint="Required for the stock history."
+        />
+      </Modal>
 
       <Modal
         open={Boolean(editing)}

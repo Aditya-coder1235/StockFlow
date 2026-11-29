@@ -15,6 +15,7 @@ import { getInitials } from "../../utils/format";
 import { ROLE_LABELS } from "../../utils/constants";
 import { getNavItems } from "../../utils/navigation";
 import RoleBadge from "../ui/RoleBadge";
+import ThemeToggleButton from "../ui/ThemeToggleButton";
 import NotificationBell from "../notifications/NotificationBell";
 
 export default function Topbar({ onMenuClick }) {
@@ -41,12 +42,12 @@ export default function Topbar({ onMenuClick }) {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between gap-3 border-b border-slate-200/70 bg-[#f8faf7]/90 px-4 backdrop-blur-xl sm:px-7">
+    <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between gap-3 border-b border-slate-200/70 bg-[#f8faf7]/90 px-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/90 sm:px-7">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onMenuClick}
-          className="rounded-xl p-2 text-slate-500 transition hover:bg-white hover:text-indigo-700 lg:hidden"
+          className="rounded-xl p-2 text-slate-500 transition hover:bg-white hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
           aria-label="Open navigation"
         >
           <Menu className="h-5 w-5" />
@@ -62,11 +63,12 @@ export default function Topbar({ onMenuClick }) {
       </div>
 
       <div className="flex items-center gap-1.5 sm:gap-2">
-        {(user.role === "admin" || user.role === "staff") && <NotificationBell />}
+        <ThemeToggleButton />
+        <NotificationBell />
         {user.role === "customer" && (
           <Link
             to="/cart"
-            className="relative rounded-xl p-2.5 text-slate-500 transition hover:bg-white hover:text-indigo-700"
+            className="relative rounded-xl p-2.5 text-slate-500 transition hover:bg-white hover:text-indigo-700 dark:text-slate-300 dark:hover:bg-slate-800"
             aria-label="Shopping cart"
           >
             <ShoppingCart className="h-5 w-5" />
@@ -82,11 +84,11 @@ export default function Topbar({ onMenuClick }) {
           <button
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
-            className="flex items-center gap-2 rounded-xl p-1.5 pr-2 transition hover:bg-white"
+            className="flex items-center gap-2 rounded-xl p-1.5 pr-2 transition hover:bg-white dark:hover:bg-slate-800"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800 ring-2 ring-white">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800 ring-2 ring-white dark:bg-indigo-900 dark:text-indigo-200 dark:ring-slate-700">
               {getInitials(user.name)}
             </span>
             <span className="hidden text-left sm:block">
@@ -108,7 +110,7 @@ export default function Topbar({ onMenuClick }) {
                 className="fixed inset-0 z-40 cursor-default"
                 onClick={() => setMenuOpen(false)}
               />
-              <div className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/10">
+              <div className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/10 dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/40">
                 <div className="border-b border-slate-100 px-4 py-3">
                   <p className="truncate text-sm font-semibold text-slate-900">
                     {user.name}
@@ -123,7 +125,7 @@ export default function Topbar({ onMenuClick }) {
                     <Link
                       to="/profile"
                       onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <UserRound className="h-4 w-4 text-slate-400" />
                       My profile
@@ -132,7 +134,7 @@ export default function Topbar({ onMenuClick }) {
                   <Link
                     to="/settings"
                     onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
                     <Settings className="h-4 w-4 text-slate-400" />
                     Settings
@@ -140,7 +142,7 @@ export default function Topbar({ onMenuClick }) {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40"
                   >
                     <LogOut className="h-4 w-4" />
                     Log out

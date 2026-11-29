@@ -10,6 +10,11 @@ export const updateUserRole = async (id, role) => {
   return data;
 };
 
-const userService = { getUsers, updateUserRole };
+export const deleteUser = async (id) => {
+  const { data } = await api.delete(`/users/${id}`);
+  return data;
+};
+
+const userService = { getUsers, updateUserRole, deleteUser };
 
 export default userService;

@@ -2,11 +2,11 @@ import { Loader2 } from "lucide-react";
 
 const variants = {
   primary:
-    "bg-indigo-600 text-white shadow-sm hover:bg-indigo-700 focus-visible:ring-indigo-200",
+    "bg-indigo-700 text-white shadow-sm shadow-indigo-900/10 hover:bg-indigo-800 focus-visible:ring-indigo-200",
   secondary:
-    "bg-slate-900 text-white shadow-sm hover:bg-slate-800 focus-visible:ring-slate-300",
+    "bg-[#102e24] text-white shadow-sm hover:bg-[#194532] focus-visible:ring-slate-300",
   outline:
-    "border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50 focus-visible:ring-slate-200",
+    "border border-slate-200 bg-white text-slate-700 shadow-sm shadow-slate-900/[0.02] hover:border-slate-300 hover:bg-slate-50 focus-visible:ring-slate-200",
   ghost:
     "text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-slate-200",
   danger:
@@ -14,9 +14,9 @@ const variants = {
   "danger-outline":
     "border border-red-200 bg-white text-red-600 hover:bg-red-50 focus-visible:ring-red-100",
   success:
-    "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 focus-visible:ring-emerald-200",
+    "bg-emerald-700 text-white shadow-sm hover:bg-emerald-800 focus-visible:ring-emerald-200",
   white:
-    "bg-white text-indigo-700 shadow-sm hover:bg-indigo-50 focus-visible:ring-white/60",
+    "bg-white text-indigo-800 shadow-sm hover:bg-indigo-50 focus-visible:ring-white/60",
 };
 
 const sizes = {
@@ -40,7 +40,7 @@ export default function Button({
     <button
       type={type}
       disabled={loading || disabled}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition focus:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl font-bold transition focus:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${sizes[size]} ${className}`}
       {...props}
     >
       {loading && <Loader2 className="h-4 w-4 animate-spin" />}

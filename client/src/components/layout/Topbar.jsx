@@ -40,19 +40,19 @@ export default function Topbar({ onMenuClick }) {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
+    <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between gap-3 border-b border-slate-200/70 bg-[#f8faf7]/90 px-4 backdrop-blur-xl sm:px-7">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onMenuClick}
-          className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 lg:hidden"
+          className="rounded-xl p-2 text-slate-500 transition hover:bg-white hover:text-indigo-700 lg:hidden"
           aria-label="Open navigation"
         >
           <Menu className="h-5 w-5" />
         </button>
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-slate-900">{pageTitle}</p>
-          <p className="hidden text-xs text-slate-500 sm:block">
+          <p className="truncate text-[13px] font-bold text-slate-900">{pageTitle}</p>
+          <p className="hidden text-[11px] font-medium text-slate-500 sm:block">
             {user.role === "customer"
               ? "Your account and orders"
               : "Store operations workspace"}
@@ -64,7 +64,7 @@ export default function Topbar({ onMenuClick }) {
         {user.role === "customer" && (
           <Link
             to="/cart"
-            className="relative rounded-lg p-2.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+            className="relative rounded-xl p-2.5 text-slate-500 transition hover:bg-white hover:text-indigo-700"
             aria-label="Shopping cart"
           >
             <ShoppingCart className="h-5 w-5" />
@@ -80,11 +80,11 @@ export default function Topbar({ onMenuClick }) {
           <button
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
-            className="flex items-center gap-2 rounded-lg p-1.5 pr-2 transition hover:bg-slate-100"
+            className="flex items-center gap-2 rounded-xl p-1.5 pr-2 transition hover:bg-white"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800 ring-2 ring-white">
               {getInitials(user.name)}
             </span>
             <span className="hidden text-left sm:block">
@@ -106,7 +106,7 @@ export default function Topbar({ onMenuClick }) {
                 className="fixed inset-0 z-40 cursor-default"
                 onClick={() => setMenuOpen(false)}
               />
-              <div className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+              <div className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl shadow-slate-900/10">
                 <div className="border-b border-slate-100 px-4 py-3">
                   <p className="truncate text-sm font-semibold text-slate-900">
                     {user.name}

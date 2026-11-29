@@ -4,10 +4,27 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ["DM Sans", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["DM Serif Display", "Georgia", "serif"],
+      },
+      colors: {
+        indigo: {
+          50: "#eff8f3",
+          100: "#d9efe2",
+          200: "#b6dfc8",
+          300: "#86caa7",
+          400: "#50ad80",
+          500: "#2b9167",
+          600: "#197852",
+          700: "#126044",
+          800: "#104d38",
+          900: "#0d3f30",
+          950: "#06261c",
+        },
       },
       boxShadow: {
-        card: "0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06)",
+        card: "0 2px 6px rgb(15 35 28 / 0.035), 0 12px 32px rgb(15 35 28 / 0.035)",
+        soft: "0 20px 60px rgb(9 35 26 / 0.12)",
       },
     },
   },

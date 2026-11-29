@@ -98,28 +98,50 @@ export default function CustomerDashboard() {
 
   return (
     <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-xl bg-indigo-600 px-6 py-7 text-white sm:px-8">
-        <div className="pointer-events-none absolute -right-10 -top-16 h-52 w-52 rounded-full bg-white/10" />
-        <div className="pointer-events-none absolute -bottom-20 right-24 h-40 w-40 rounded-full bg-indigo-400/20" />
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-indigo-200">
+      <section className="relative overflow-hidden rounded-[26px] bg-[#102e24] px-6 py-7 text-white shadow-xl shadow-emerald-950/[0.08] sm:px-8 sm:py-9">
+        <div className="pointer-events-none absolute -right-10 -top-16 h-52 w-52 rounded-full bg-lime-200/10 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-20 right-24 h-48 w-48 rounded-full bg-emerald-300/10 blur-2xl" />
+        <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="max-w-xl">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-lime-200">
               {greeting()}
             </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="mt-2 font-display text-3xl tracking-[-0.025em] sm:text-[38px]">
               {user.name}
             </h1>
-            <p className="mt-2 max-w-lg text-sm text-indigo-100">
+            <p className="mt-2 max-w-lg text-sm leading-6 text-emerald-50/70">
               Find what you need, track your orders and keep an eye on your recent
               purchases.
             </p>
+            <div className="mt-6">
+              <Link to="/catalog">
+                <Button variant="white" className="rounded-full px-5">
+                  Start shopping
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+            </div>
           </div>
-          <Link to="/catalog">
-            <Button variant="white">
-              Start shopping
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-          </Link>
+          <div className="hidden w-full max-w-[280px] rounded-2xl border border-white/10 bg-white/[0.065] p-4 backdrop-blur-sm sm:block">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-50/50">Your shop, at a glance</span>
+              <span className="h-2 w-2 rounded-full bg-lime-300 ring-4 ring-lime-300/10" />
+            </div>
+            <div className="mt-4 flex items-end justify-between gap-4">
+              <div>
+                <p className="font-display text-4xl text-white">{stats.totalOrders ?? 0}</p>
+                <p className="mt-1 text-[11px] font-medium text-emerald-50/55">orders placed</p>
+              </div>
+              <div className="mb-1 flex items-center gap-2 rounded-xl bg-white/[0.08] px-3 py-2.5">
+                <CheckCircle2 className="h-4 w-4 text-lime-200" />
+                <span className="text-[10px] font-semibold text-white/85">{stats.deliveredOrders ?? 0} delivered</span>
+              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-[10px]">
+              <span className="text-emerald-50/50">Still in progress</span>
+              <span className="font-bold text-lime-200">{stats.pendingOrders ?? 0} orders</span>
+            </div>
+          </div>
         </div>
       </section>
 

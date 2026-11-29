@@ -20,46 +20,47 @@ const features = [
 
 export default function AuthLayout({ children }) {
   return (
-    <div className="min-h-screen bg-white lg:grid lg:grid-cols-2">
-      <div className="relative hidden overflow-hidden bg-slate-950 p-12 lg:flex lg:flex-col lg:justify-between">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-indigo-600/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-indigo-500/10 blur-3xl" />
+    <div className="min-h-screen bg-[#f5f7f4] lg:grid lg:grid-cols-[1.02fr_0.98fr]">
+      <div className="relative hidden overflow-hidden bg-[#102e24] p-12 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-emerald-400/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 -left-20 h-80 w-80 rounded-full bg-lime-300/10 blur-3xl" />
+        <div className="pointer-events-none absolute inset-0 opacity-[0.12]" style={{ backgroundImage: "radial-gradient(#b4dfbf 0.7px, transparent 0.7px)", backgroundSize: "18px 18px" }} />
 
         <div className="relative flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500 text-white">
+          <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-lime-200 text-[#163b2c]">
             <Boxes className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-base font-bold text-white">StockFlow</p>
-            <p className="text-xs text-slate-400">Inventory &amp; Order Management</p>
+            <p className="text-base font-extrabold tracking-tight text-white">StockFlow</p>
+            <p className="text-xs text-emerald-100/50">A better flow for your shop</p>
           </div>
         </div>
 
         <div className="relative max-w-lg">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-400">
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-lime-200">
             Small shop operations
           </p>
-          <h1 className="mt-4 text-4xl font-bold leading-tight tracking-tight text-white">
+          <h1 className="mt-4 font-display text-[48px] leading-[1.02] tracking-[-0.035em] text-white xl:text-[58px]">
             Inventory and orders,
             <br />
-            finally in one place.
+            finally in <span className="italic text-lime-200">good flow.</span>
           </h1>
-          <p className="mt-4 max-w-md text-sm leading-6 text-slate-400">
+          <p className="mt-5 max-w-md text-sm leading-7 text-emerald-50/65">
             A focused workspace for tracking stock, processing customer orders and
             keeping the whole team on the same page.
           </p>
 
-          <div className="mt-10 space-y-5">
+          <div className="mt-9 space-y-5">
             {features.map((feature) => {
               const Icon = feature.icon;
               return (
                 <div key={feature.title} className="flex gap-3.5">
-                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/5 text-indigo-300 ring-1 ring-white/10">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.07] text-lime-200 ring-1 ring-white/10">
                     <Icon className="h-5 w-5" />
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-slate-200">{feature.title}</p>
-                    <p className="mt-0.5 text-xs leading-5 text-slate-400">
+                    <p className="text-sm font-semibold text-white/90">{feature.title}</p>
+                    <p className="mt-0.5 text-xs leading-5 text-emerald-50/50">
                       {feature.description}
                     </p>
                   </div>
@@ -69,23 +70,32 @@ export default function AuthLayout({ children }) {
           </div>
         </div>
 
-        <p className="relative text-xs text-slate-500">
-          Built with React, Express and MongoDB.
+        <div className="relative mt-10 max-w-md rounded-2xl border border-white/10 bg-white/[0.055] p-4 backdrop-blur-sm">
+          <div className="flex items-center justify-between">
+            <div><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-emerald-100/45">A little more in sync</p><p className="mt-1.5 text-sm font-semibold text-white">Your whole shop, on the same page.</p></div>
+            <div className="flex -space-x-2"><span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#18382d] bg-amber-200 text-[9px] font-bold text-amber-950">AM</span><span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#18382d] bg-sky-200 text-[9px] font-bold text-sky-950">JR</span><span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#18382d] bg-lime-200 text-[9px] font-bold text-emerald-950">+2</span></div>
+          </div>
+        </div>
+
+        <p className="relative text-xs font-medium text-emerald-100/35">
+          Made for the everyday work of running a shop.
         </p>
       </div>
 
-      <div className="flex min-h-screen flex-col justify-center px-5 py-10 sm:px-8 lg:px-12">
+      <div className="flex min-h-screen flex-col justify-center px-5 py-10 sm:px-8 lg:px-12 xl:px-16">
         <div className="mx-auto w-full max-w-md">
           <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-indigo-700 text-white">
               <Boxes className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-sm font-bold leading-4 text-slate-900">StockFlow</p>
-              <p className="text-[11px] text-slate-500">Inventory &amp; Orders</p>
+              <p className="text-[15px] font-extrabold leading-4 tracking-tight text-slate-900">StockFlow</p>
+              <p className="mt-1 text-[10px] font-medium text-slate-500">A better flow for your shop</p>
             </div>
           </div>
-          {children}
+          <div className="rounded-[26px] border border-slate-200/80 bg-white p-6 shadow-xl shadow-slate-900/[0.04] sm:p-8">
+            {children}
+          </div>
         </div>
       </div>
     </div>

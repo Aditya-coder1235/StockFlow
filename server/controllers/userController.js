@@ -18,6 +18,7 @@ export const getUsers = asyncHandler(async (req, res) => {
 
   const [users, total] = await Promise.all([
     User.find(filter)
+      .select("-wishlist")
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit),
@@ -48,7 +49,7 @@ export const updateUserRole = asyncHandler(async (req, res) => {
     throw new ApiError(400, "You cannot change your own role");
   }
 
-  const user = await User.findById(req.params.id);
+  const user = await User.findById(req.params.id).select("-wishlist");
   if (!user) {
     throw new ApiError(404, "User not found");
   }

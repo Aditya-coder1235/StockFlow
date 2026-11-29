@@ -9,17 +9,17 @@ const tones = {
 
 export default function StatCard({ label, value, hint, icon: Icon, tone = "indigo" }) {
   return (
-    <div className="card p-5">
+    <div className="card p-5 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-900/[0.04] sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-slate-500">{label}</p>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
+          <p className="truncate text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500">{label}</p>
+          <p className="mt-2 text-[27px] font-extrabold tracking-[-0.04em] text-slate-900">
             {value}
           </p>
           {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
         </div>
         {Icon && (
-          <div className={`rounded-lg p-2.5 ring-1 ${tones[tone]}`}>
+            <div className={`rounded-xl p-2.5 ring-1 ${tones[tone]}`}>
             <Icon className="h-5 w-5" />
           </div>
         )}

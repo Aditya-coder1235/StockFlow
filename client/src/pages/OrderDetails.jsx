@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Mail,
   Package,
+  PackageCheck,
   RefreshCw,
   UserRound,
 } from "lucide-react";
@@ -17,10 +18,12 @@ import ErrorState from "../components/ui/ErrorState";
 import OrderStatusBadge from "../components/ui/OrderStatusBadge";
 import PaymentStatusBadge from "../components/ui/PaymentStatusBadge";
 import Select from "../components/ui/Select";
+import Input from "../components/ui/Input";
 import Spinner from "../components/ui/Spinner";
 import useAuth from "../hooks/useAuth";
 import { getErrorMessage } from "../services/api";
 import orderService from "../services/orderService";
+import * as returnService from "../services/returnService";
 import { ORDER_STATUSES } from "../utils/constants";
 import {
   formatCurrency,
@@ -42,6 +45,11 @@ export default function OrderDetails() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [error, setError] = useState("");
+  const [returnRequests, setReturnRequests] = useState([]);
+  const [returnType, setReturnType] = useState("Refund");
+  const [returnReason, setReturnReason] = useState("");
+  const [returnQuantities, setReturnQuantities] = useState({});
+  const [submittingReturn, setSubmittingReturn] = useState(false);
 
   const loadOrder = async () => {
     setLoading(true);
@@ -50,6 +58,10 @@ export default function OrderDetails() {
       const data = await orderService.getOrderById(id);
       setOrder(data);
       setStatusDraft(data.status);
+      if (!isStaff) {
+        const returnData = await returnService.getReturnsForOrder(id);
+        setReturnRequests(returnData.returns);
+      }
     } catch (err) {
       setError(err.response?.data?.message || "Could not load this order.");
     } finally {
@@ -92,6 +104,25 @@ export default function OrderDetails() {
     }
   };
 
+  const handleReturnRequest = async () => {
+    const items = order.items.map((item, orderItemIndex) => ({ orderItemIndex, quantity: Number(returnQuantities[orderItemIndex] || 0) })).filter((item) => item.quantity > 0);
+    if (!items.length) { toast.error("Choose at least one item and quantity to return"); return; }
+    if (returnReason.trim().length < 5) { toast.error("Please explain the reason for your return"); return; }
+    setSubmittingReturn(true);
+    try {
+      const result = await returnService.createReturnRequest(order._id, {
+        type: returnType,
+        reason: returnReason.trim(),
+        items,
+      });
+      setReturnRequests((current) => [result.returnRequest, ...current]);
+      setReturnReason("");
+      setReturnQuantities({});
+      toast.success("Return request submitted for review");
+    } catch (err) { toast.error(getErrorMessage(err)); }
+    finally { setSubmittingReturn(false); }
+  };
+
   if (loading) {
     return (
       <div className="card p-10">
@@ -121,6 +152,13 @@ export default function OrderDetails() {
     !isStaff &&
     order.status === "Pending" &&
     ["Pending", "Failed"].includes(order.paymentStatus);
+  const returnRequestedByIndex = {};
+  returnRequests.filter((request) => request.status !== "Rejected").forEach((request) => {
+    request.items.forEach((item) => {
+      returnRequestedByIndex[item.orderItemIndex] = (returnRequestedByIndex[item.orderItemIndex] || 0) + item.quantity;
+    });
+  });
+  const canRequestReturn = !isStaff && order.status === "Delivered" && order.paymentStatus === "Paid";
 
   return (
     <div>
@@ -180,6 +218,65 @@ export default function OrderDetails() {
       <Card className="mb-6 p-5">
         <OrderTimeline status={order.status} />
       </Card>
+
+      {!isStaff && (
+        <Card className="mb-6 overflow-hidden">
+          <CardHeader
+            title="Returns & exchanges"
+            description="Request a refund or replacement after delivery. The shop reviews each request and inspects returned items before updating stock or issuing a refund."
+          />
+          {returnRequests.length > 0 && (
+            <div className="space-y-3 border-b border-slate-100 p-5">
+              <h2 className="text-sm font-bold text-slate-900">Your requests</h2>
+              {returnRequests.map((request) => (
+                <div key={request._id} className="rounded-xl border border-slate-200 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">{request.type} · {request.status}</p>
+                    {request.type === "Refund" && <p className="text-xs font-medium text-slate-600">{formatCurrency(request.refundAmount)} · {request.refundStatus}</p>}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">{request.reason}</p>
+                  <div className="mt-2 space-y-1 text-xs text-slate-600">
+                    {request.items.map((item) => <p key={`${item.sku}-${item.orderItemIndex}`}>{item.quantity} × {item.productName}{item.condition !== "Uninspected" ? ` · ${item.condition}${item.restock ? " · restocked" : " · not restocked"}` : ""}</p>)}
+                    {request.exchangeItems.map((item) => <p key={item.sku}>Replacement: {item.quantity} × {item.productName}</p>)}
+                  </div>
+                  {request.refundFailureReason && <p className="mt-2 text-xs text-amber-700">{request.refundFailureReason}</p>}
+                  {request.manualRefundReference && <p className="mt-2 text-xs text-slate-500">Refund reference: {request.manualRefundReference}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+          {canRequestReturn ? (
+            <div className="space-y-4 p-5">
+              {order.items.some((item, index) => item.quantity > (returnRequestedByIndex[index] || 0)) ? <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Select label="Request type" value={returnType} onChange={(event) => setReturnType(event.target.value)}>
+                    <option value="Refund">Return for refund</option>
+                    <option value="Exchange">Exchange for the same product</option>
+                  </Select>
+                  <label className="block"><span className="label">Reason</span><textarea className="input min-h-10" rows="2" maxLength={500} value={returnReason} onChange={(event) => setReturnReason(event.target.value)} placeholder="Tell us why you are returning these items" /></label>
+                </div>
+                <div>
+                  <p className="mb-2 text-sm font-semibold text-slate-800">Items to return</p>
+                  <div className="space-y-2">
+                    {order.items.map((item, index) => {
+                      const available = Math.max(item.quantity - (returnRequestedByIndex[index] || 0), 0);
+                      if (!available) return null;
+                      return <div key={`${item.sku}-${index}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2">
+                        <div><p className="text-sm font-medium text-slate-900">{item.productName}</p><p className="text-xs text-slate-500">{item.sku} · {available} unit(s) available to return</p></div>
+                        <Input aria-label={`Quantity to return for ${item.productName}`} type="number" min="0" max={available} step="1" value={returnQuantities[index] ?? 0} onChange={(event) => setReturnQuantities((current) => ({ ...current, [index]: event.target.value }))} className="w-24" />
+                      </div>;
+                    })}
+                  </div>
+                </div>
+                {returnType === "Exchange" && <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-800">An exchange replaces each returned unit with the same product and SKU. Replacement stock is reserved after the shop receives and inspects the return.</p>}
+                <Button onClick={handleReturnRequest} loading={submittingReturn}>
+                  <PackageCheck className="h-4 w-4" />Submit request
+                </Button>
+              </> : <p className="text-sm text-slate-500">All quantities on this order already have a return or exchange request.</p>}
+            </div>
+          ) : <div className="px-5 pb-5 text-xs text-slate-500">Return and exchange requests are available after an order is delivered and paid.</div>}
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">

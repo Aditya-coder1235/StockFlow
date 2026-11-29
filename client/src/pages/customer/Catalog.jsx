@@ -60,16 +60,23 @@ export default function Catalog() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Product catalog
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Browse what is available in the shop and add items to your cart.
-        </p>
+      <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="eyebrow">THE SHOP</p>
+          <h1 className="mt-2 text-[30px] font-extrabold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
+            Find your next favorite.
+          </h1>
+          <p className="mt-1.5 text-sm leading-6 text-slate-500">
+            Browse what&apos;s available and add a little something to your cart.
+          </p>
+        </div>
+        <div className="inline-flex w-fit items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 shadow-sm shadow-slate-900/[0.02]">
+          <PackageSearch className="h-3.5 w-3.5 text-indigo-700" />
+          {loading ? "Finding products" : `${pagination.total} products to explore`}
+        </div>
       </div>
 
-      <div className="card mb-6 p-4">
+      <div className="card mb-6 p-4 sm:p-5">
         <div className="grid gap-3 lg:grid-cols-[1fr_200px_200px]">
           <SearchInput
             value={search}

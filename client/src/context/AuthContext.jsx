@@ -46,12 +46,24 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  const googleLogin = async (idToken) => {
+    const data = await authService.googleLogin(idToken);
+    setUser(data.user);
+    return data.user;
+  };
+
   const logout = async () => {
     try {
       await authService.logout();
     } finally {
       setUser(null);
     }
+  };
+
+  const updateProfile = async (payload) => {
+    const data = await authService.updateProfile(payload);
+    setUser(data.user);
+    return data.user;
   };
 
   return (
@@ -61,7 +73,9 @@ export function AuthProvider({ children }) {
         loading,
         login,
         register,
+        googleLogin,
         logout,
+        updateProfile,
         isAdmin: user?.role === "admin",
         isStaff: user?.role === "staff",
         isCustomer: user?.role === "customer",

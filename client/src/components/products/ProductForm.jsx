@@ -39,6 +39,7 @@ const productSchema = z.object({
     .number({ invalid_type_error: "Enter a valid quantity" })
     .int("Quantity must be a whole number")
     .min(0, "Quantity cannot be negative"),
+  stockReason: z.string().trim().max(250, "Reason is too long").optional(),
   lowStockThreshold: z
     .number({ invalid_type_error: "Enter a valid threshold" })
     .int("Threshold must be a whole number")
@@ -69,6 +70,7 @@ export default function ProductForm({ product, onSubmit, submitting, cancelTo })
       description: product?.description || "",
       price: product?.price ?? "",
       quantity: product?.quantity ?? 0,
+      stockReason: "",
       lowStockThreshold: product?.lowStockThreshold ?? 5,
       imageUrl: product?.imageUrl || "",
     },
@@ -168,6 +170,14 @@ export default function ProductForm({ product, onSubmit, submitting, cancelTo })
                 error={errors.quantity?.message}
                 {...register("quantity", { valueAsNumber: true })}
               />
+              {isEditing && (
+                <Input
+                  label="Reason for stock change"
+                  placeholder="Required when changing quantity"
+                  hint="Leave blank if the quantity is unchanged."
+                  {...register("stockReason")}
+                />
+              )}
               <Input
                 label="Low-stock threshold"
                 type="number"

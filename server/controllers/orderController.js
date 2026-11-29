@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
+import StockMovement from "../models/StockMovement.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { ORDER_STATUSES } from "../utils/constants.js";
@@ -43,12 +44,15 @@ const mergeItems = (items) => {
 };
 
 // Adds stock back. Used when an order fails or is cancelled.
-const restoreStock = async (items) => {
-  await Promise.all(
-    items.map((item) =>
-      Product.updateOne({ _id: item.product }, { $inc: { quantity: item.quantity } })
-    )
-  );
+const restoreStock = async (items, { actor = null, actorName = "System", order = null, reason = "Order stock released" } = {}) => {
+  for (const item of items) {
+    const product = await Product.findById(item.product);
+    if (!product) continue;
+    const before = product.quantity;
+    product.quantity += item.quantity;
+    await product.save();
+    await StockMovement.create({ product: product._id, productName: product.name, sku: product.sku, type: "Order cancellation", quantityChange: item.quantity, quantityBefore: before, quantityAfter: product.quantity, reason, performedBy: actor, performedByName: actorName, order });
+  }
 };
 
 /**
@@ -57,7 +61,7 @@ const restoreStock = async (items) => {
  * That single operation is atomic and prevents overselling.
  * If a later item fails, previously reduced stock is restored.
  */
-const reduceStock = async (orderItems) => {
+const reduceStock = async (orderItems, { actor = null, actorName = "System", order = null } = {}) => {
   const reducedItems = [];
 
   for (const item of orderItems) {
@@ -68,12 +72,14 @@ const reduceStock = async (orderItems) => {
     );
 
     if (!updatedProduct) {
-      await restoreStock(reducedItems);
+      await restoreStock(reducedItems, { actor, actorName, order, reason: "Order stock reservation rolled back" });
       throw new ApiError(
         400,
         `"${item.productName}" does not have enough stock anymore. Please refresh your cart.`
       );
     }
+
+    await StockMovement.create({ product: updatedProduct._id, productName: updatedProduct.name, sku: updatedProduct.sku, type: "Sale reservation", quantityChange: -item.quantity, quantityBefore: updatedProduct.quantity + item.quantity, quantityAfter: updatedProduct.quantity, reason: "Stock reserved for customer order", performedBy: actor, performedByName: actorName, order });
 
     reducedItems.push({ product: item.product, quantity: item.quantity });
   }
@@ -142,7 +148,7 @@ export const createOrder = asyncHandler(async (req, res) => {
   totalAmount = roundMoney(totalAmount);
 
   // Reserve stock before sending the customer to Razorpay.
-  const reducedItems = await reduceStock(orderItems);
+  const reducedItems = await reduceStock(orderItems, { actor: req.user._id, actorName: req.user.name });
 
   let order;
   try {
@@ -155,7 +161,7 @@ export const createOrder = asyncHandler(async (req, res) => {
       paymentExpiresAt: new Date(Date.now() + PAYMENT_WINDOW_MINUTES * 60 * 1000),
     });
   } catch (error) {
-    await restoreStock(reducedItems);
+    await restoreStock(reducedItems, { actor: req.user._id, actorName: req.user.name, order: order?._id, reason: "Checkout setup failed; reserved stock released" });
     throw error;
   }
 
@@ -174,7 +180,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     await order.save();
   } catch (error) {
     // The payment could not be started, so release the reserved stock.
-    await restoreStock(reducedItems);
+    await restoreStock(reducedItems, { actor: req.user._id, actorName: req.user.name, order: order._id, reason: "Payment setup failed; reserved stock released" });
     await Order.deleteOne({ _id: order._id });
     throw error;
   }
@@ -302,7 +308,7 @@ export const cancelUnpaidOrder = asyncHandler(async (req, res) => {
     );
   }
 
-  await restoreStock(order.items);
+  await restoreStock(order.items, { actor: req.user._id, actorName: req.user.name, order: order._id, reason: "Unpaid customer order cancelled" });
 
   order.status = "Cancelled";
   if (order.paymentStatus === "Pending") {
@@ -476,7 +482,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
     }
 
     // Cancelling returns the items to stock.
-    await restoreStock(order.items);
+    await restoreStock(order.items, { actor: req.user._id, actorName: req.user.name, order: order._id, reason: "Order cancelled; stock returned" });
   }
 
   order.status = status;
@@ -528,7 +534,7 @@ export const expireUnpaidOrders = async () => {
     if (!claimed) continue;
 
     try {
-      await restoreStock(claimed.items);
+      await restoreStock(claimed.items, { order: claimed._id, reason: "Unpaid order expired; stock released" });
       count += 1;
     } catch (error) {
       console.error(`Could not restore stock for expired order ${claimed._id}:`, error);

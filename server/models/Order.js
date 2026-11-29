@@ -67,6 +67,7 @@ const orderSchema = new mongoose.Schema(
     razorpayRefundId: { type: String },
     paidAt: { type: Date },
     refundedAt: { type: Date },
+    refundReservedAmount: { type: Number, default: 0, min: 0 },
     paymentExpiresAt: { type: Date },
     paymentFailureReason: { type: String, default: "" },
   },

@@ -1,4 +1,5 @@
 import Product from "../models/Product.js";
+import StockMovement from "../models/StockMovement.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 
@@ -26,7 +27,7 @@ export const getInventory = asyncHandler(async (req, res) => {
 
 // PATCH /api/inventory/:productId  (staff/admin)
 export const updateInventory = asyncHandler(async (req, res) => {
-  const { quantity, adjustment, lowStockThreshold } = req.body;
+  const { quantity, adjustment, lowStockThreshold, reason } = req.body;
 
   if (quantity === undefined && adjustment === undefined && lowStockThreshold === undefined) {
     throw new ApiError(400, "Provide a quantity, an adjustment, or a low-stock threshold");
@@ -42,6 +43,11 @@ export const updateInventory = asyncHandler(async (req, res) => {
   }
 
   let product;
+  const previous = await Product.findById(req.params.productId);
+  if (!previous) throw new ApiError(404, "Product not found");
+  if ((adjustment !== undefined || (quantity !== undefined && quantity !== previous.quantity)) && (!reason || !reason.trim())) {
+    throw new ApiError(400, "A reason is required for stock changes");
+  }
 
   if (adjustment !== undefined) {
     if (!Number.isInteger(adjustment) || adjustment === 0) {
@@ -73,15 +79,11 @@ export const updateInventory = asyncHandler(async (req, res) => {
       throw new ApiError(400, "Quantity must be a whole number of 0 or more");
     }
 
-    product = await Product.findByIdAndUpdate(
-      req.params.productId,
-      { ...update, quantity },
-      { new: true, runValidators: true }
+    product = await Product.findOneAndUpdate(
+      { _id: req.params.productId, quantity: previous.quantity },
+      { ...update, quantity }, { new: true, runValidators: true }
     );
-
-    if (!product) {
-      throw new ApiError(404, "Product not found");
-    }
+    if (!product) throw new ApiError(409, "Stock changed. Refresh and try again.");
   } else {
     product = await Product.findByIdAndUpdate(
       req.params.productId,
@@ -94,9 +96,31 @@ export const updateInventory = asyncHandler(async (req, res) => {
     }
   }
 
+  if (product.quantity !== previous.quantity) {
+    await StockMovement.create({
+      product: product._id, productName: product.name, sku: product.sku,
+      type: "Adjustment", quantityBefore: previous.quantity,
+      quantityAfter: product.quantity, quantityChange: product.quantity - previous.quantity,
+      reason: reason.trim(), performedBy: req.user._id, performedByName: req.user.name,
+    });
+  }
+
   res.json({
     success: true,
     message: "Inventory updated successfully",
     product,
   });
+});
+
+// GET /api/inventory/movements
+export const getStockMovements = asyncHandler(async (req, res) => {
+  const page = Math.max(Number(req.query.page) || 1, 1);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+  const filter = {};
+  if (req.query.productId) filter.product = req.query.productId;
+  const [movements, total] = await Promise.all([
+    StockMovement.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+    StockMovement.countDocuments(filter),
+  ]);
+  res.json({ success: true, movements, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 } });
 });

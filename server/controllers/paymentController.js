@@ -1,4 +1,5 @@
 import Order from "../models/Order.js";
+import { handleReturnRefundWebhook } from "./returnController.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import {
@@ -38,6 +39,9 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
   }
 
   const event = req.body;
+  if (await handleReturnRefundWebhook(event)) {
+    return res.json({ success: true });
+  }
   const payment = event?.payload?.payment?.entity;
   const razorpayOrderId =
     payment?.order_id || event?.payload?.order?.entity?.id;

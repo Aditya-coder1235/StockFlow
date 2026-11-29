@@ -30,8 +30,13 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Create, view, edit and delete products
 - Inventory management with quick `+ / -` adjustments and threshold editing
 - View all orders, payment status and update order status
+- Receive in-app alerts for low stock, open purchase orders and paid orders awaiting staff action
+- Review return and exchange requests, inspect received items, restock sellable returns, issue online refunds or record offline refunds, and track exchange fulfilment
+- Reports page with date filters, revenue trends, payment/order breakdowns, top products, category sales and CSV export
+- Automated restock suggestions based on low-stock thresholds and paid sales history, with reorder quantities and estimated costs
 - View all registered users and change roles
 - Admin-only user management page
+- Update your own name, email and password from Settings
 
 ### Staff
 
@@ -39,20 +44,33 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Create and edit products
 - Update stock quantities and low-stock thresholds
 - View all customer orders and update order status
+- Open the same sales, payment and inventory reports as an admin
+- Review return/exchange requests, receive and inspect items, record stock disposition, process refunds and complete exchanges
+- Receive in-app alerts for low stock, open purchase orders and paid orders awaiting staff action
+- Review automated restock suggestions and add the suggested units to stock
+- Update your own name, email and password from Settings
 - **Cannot** delete products, manage users or change roles
 
 ### Customer
 
 - Register, log in and log out
+- Sign in or register with Google using OAuth 2.0
 - Browse and search the catalog
 - Filter by category and sort by name, price, stock or newest
 - View product details and stock status
+- Save products to a persistent wishlist and remove them later
 - Add to cart, change quantities and remove items
 - Checkout with Razorpay test-mode payments (cards, UPI, netbanking, wallets)
 - View order history and payment status
 - View order details and follow status from Pending to Delivered
+- Request a partial refund or replace returned units with the same product after delivery; track review, inspection and refund status
 - Cancel an unpaid order to release reserved stock
-- Simple read-only profile
+- View a read-only profile with a shortcut to account settings
+
+### All signed-in users
+
+- Update name and email from Settings
+- Change password by confirming the current password
 
 ### Business rules
 
@@ -65,9 +83,12 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Unpaid orders expire after 15 minutes and their reserved stock is released automatically.
 - Cancelling an order returns its items to stock.
 - Cancelling a paid order attempts a Razorpay refund before releasing stock. Seeded demo orders have no real payment ID, so they are marked refunded directly.
+- Return requests are limited to delivered, paid order quantities. Staff approval and receipt inspection are required before restocking or issuing a refund. Exchanges replace each returned unit with the same product and reserve that SKU only when the return is received.
+- Online return refunds are partial Razorpay refunds tied to an idempotent return reference. Offline or seeded orders can be completed by recording a manual refund reference.
 - Unpaid orders cannot be moved to Processing, Shipped or Delivered.
 - Cancelled orders cannot be reopened and delivered orders cannot be cancelled.
 - SKUs and emails are unique.
+- A wishlist belongs to one customer account and is only available to that customer.
 - Product price must be greater than zero, stock cannot be negative.
 - Stock status is calculated from quantity and the product's low-stock threshold:
   - **In Stock** — quantity above threshold
@@ -115,15 +136,17 @@ stockflow/
 │       │   ├── orders/           # Order timeline
 │       │   ├── products/         # Product card and shared product form
 │       │   └── ui/               # Buttons, inputs, cards, badges, modal...
-│       ├── context/              # AuthContext and CartContext
-│       ├── hooks/                # useAuth, useCart, useDebounce
+│       ├── context/              # AuthContext, CartContext and WishlistContext
+│       ├── hooks/                # useAuth, useCart, useWishlist, useDebounce
 │       ├── pages/
-│       │   ├── admin/            # Dashboard, products, inventory, orders, users
+│       │   ├── admin/            # Dashboard, products, inventory, orders, reports, users
 │       │   ├── auth/             # Login and Register
-│       │   ├── customer/         # Dashboard, catalog, cart, checkout, orders
+│       │   ├── customer/         # Dashboard, catalog, cart, checkout, orders, profile
 │       │   ├── NotFound.jsx
-│       │   └── OrderDetails.jsx  # Shared by customers and staff/admin
-│       ├── services/             # Axios instance + order/payment API functions
+│       │   ├── OrderDetails.jsx  # Shared by customers and staff/admin
+│       │   ├── Settings.jsx      # Account settings for every role
+│       │   └── Wishlist.jsx      # Customer saved products
+│       ├── services/             # Axios instance + product/order/payment/report/wishlist API functions
 │       ├── utils/                # Formatting, constants, stock helpers, Razorpay loader
 │       ├── App.jsx               # All routes
 │       └── main.jsx              # Providers and app entry point
@@ -202,13 +225,16 @@ For webhook testing, expose the local API with a tunnel such as ngrok and set th
 https://your-tunnel.example/api/payments/webhook
 ```
 
-Subscribe to `payment.captured`, `payment.failed` and `order.paid`. Copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET` and restart the server. The frontend signature check works without a webhook, but the webhook is the reliable backup when a browser closes mid-payment.
+Subscribe to `payment.captured`, `payment.failed`, `order.paid`, `refund.processed` and `refund.failed`. Copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET` and restart the server. Pending return refunds can also be refreshed from the Razorpay API in the staff Returns page.
 
 `client/.env`:
 
 ```env
 VITE_API_URL=http://localhost:5000/api
+VITE_GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
 ```
+
+For Google Sign-In, create an OAuth 2.0 Client ID of type **Web application** in Google Cloud with `http://localhost:5173` as an authorized JavaScript origin. Put the same Client ID in `GOOGLE_CLIENT_ID` (`server/.env`) and `VITE_GOOGLE_CLIENT_ID` (`client/.env`). The browser sends Google's ID token to the server, which verifies it and issues the usual JWT cookie; no client secret is needed.
 
 > `.env` files are ignored by Git. Only `.env.example` files are committed.
 
@@ -293,8 +319,11 @@ Successful example:
 | --- | --- | --- | --- |
 | POST | `/api/auth/register` | Public | Register a customer account |
 | POST | `/api/auth/login` | Public | Log in and set the JWT cookie |
+| POST | `/api/auth/google` | Public | Verify a Google ID token, create/link the user and set the JWT cookie |
 | POST | `/api/auth/logout` | Public | Clear the auth cookie |
 | GET | `/api/auth/me` | Logged in | Return the current user |
+| PATCH | `/api/auth/profile` | Logged in | Update name and email |
+| PATCH | `/api/auth/password` | Logged in | Change password with the current password |
 
 ### Products
 
@@ -334,6 +363,32 @@ Product query parameters: `search`, `category`, `stock` (`in`, `low`, `out`), `s
 
 `POST /api/orders` returns the local order plus a `payment` object containing the public key ID, Razorpay order ID, amount in paise and currency. The browser opens Razorpay Checkout with those values, then sends the callback fields to `/payment/verify`.
 
+### Returns and exchanges
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| POST | `/api/returns/orders/:orderId` | Customer owner | Request a partial refund or same-product exchange for a delivered, paid order |
+| GET | `/api/returns/order/:orderId` | Customer owner, Staff, Admin | View requests for an order |
+| GET | `/api/returns` | Staff, Admin | Review the return queue |
+| PATCH | `/api/returns/:id/review` | Staff, Admin | Approve or reject a request |
+| PATCH | `/api/returns/:id/receive` | Staff, Admin | Inspect received condition and restock sellable items |
+| POST | `/api/returns/:id/refund` | Staff, Admin | Issue an idempotent partial Razorpay refund |
+| POST | `/api/returns/:id/manual-refund` | Staff, Admin | Record an offline refund reference |
+| POST | `/api/returns/:id/refresh-refund` | Staff, Admin | Refresh a pending Razorpay refund |
+| PATCH | `/api/returns/:id/complete-exchange` | Staff, Admin | Mark a reserved replacement shipment fulfilled |
+
+### Notifications
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| GET | `/api/notifications` | Staff, Admin | Refresh and list active operational alerts with unread count |
+| PATCH | `/api/notifications/:id/read` | Staff, Admin | Mark one alert as read |
+| PATCH | `/api/notifications/read-all` | Staff, Admin | Mark all active alerts as read |
+
+Alerts cover low/out-of-stock products, purchase orders awaiting receipt, and paid orders awaiting processing, shipment or delivery confirmation. Resolved alerts leave the active list; a condition that becomes active again is marked unread.
+
+Razorpay return refunds use its `X-Refund-Idempotency` header so retrying an uncertain request with the same return ID does not create a duplicate refund.
+
 The webhook needs the **raw** request body for signature verification. `server/app.js` keeps `req.rawBody` while parsing JSON, so the signature check is not affected by normal body parsing.
 
 ### Users
@@ -343,11 +398,37 @@ The webhook needs the **raw** request body for signature verification. `server/a
 | GET | `/api/users` | Admin | List/search users |
 | PATCH | `/api/users/:id/role` | Admin | Change a user's role |
 
+### Wishlist
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| GET | `/api/wishlist` | Customer | Saved products with current price and stock |
+| POST | `/api/wishlist/:productId` | Customer | Add a product; adding twice is safe |
+| DELETE | `/api/wishlist/:productId` | Customer | Remove a product |
+
+Wishlist product IDs are stored on the customer's user document. The API populates them with current product data, so price and stock changes are reflected immediately. Deleted products are filtered out instead of showing empty cards.
+
 ### Dashboard
 
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
 | GET | `/api/dashboard` | Staff, Admin | Stats, charts, recent orders, low stock |
+
+### Reports
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| GET | `/api/reports` | Staff, Admin | Sales, payment, product, category and inventory report |
+
+Report query parameters: `range` (`7d`, `30d`, `90d`, `month`, `all`) or a custom `startDate` and `endDate` in `YYYY-MM-DD` format. Revenue counts paid orders only; refunded and cancelled orders are excluded from revenue and reported separately. The frontend exports the current report as a CSV file.
+
+### Restock suggestions
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| GET | `/api/restock?days=30` | Staff, Admin | Reorder suggestions from thresholds and paid sales history |
+
+`days` is a whole number from 1 to 365 (default `30`). Only paid, non-cancelled orders in that window count as sales. A product is suggested when its quantity is at or below its low-stock threshold, or when sales are likely to exhaust it within the assumed 7-day lead time. The suggested quantity raises stock to cover 30 days of average sales, or twice the threshold, whichever is higher. The response includes units sold, daily sales rate, days of cover, urgency, suggested units, estimated cost and a human-readable reason. Staff and admins can apply a suggestion from the UI, which adds the units through the existing inventory update endpoint.
 
 ---
 
@@ -404,6 +485,7 @@ Razorpay can also call `POST /api/payments/webhook`. The endpoint:
 - Handles `payment.captured` and `order.paid` by marking the order paid (idempotent).
 - Handles `payment.failed` by recording the failure.
 - If a payment arrives after the local order was cancelled or expired, it records the payment and attempts an automatic refund.
+- Handles `refund.processed` and `refund.failed` updates for return refunds.
 
 The webhook is optional for local development but recommended for production because it confirms payments even if the customer closes the browser after paying.
 
@@ -497,7 +579,34 @@ Tested with headless Chrome, a stubbed Razorpay modal and a real server-side sig
 - Admin orders table has a Payment column and shows paid orders (6 checks)
 - Customer can cancel an unpaid order from order details (4 checks)
 
-The original 24 core UI checks (admin dashboard/charts, product CRUD, inventory, order status, users, customer catalog/cart, profile, mobile layout, role guards, registration and cart isolation) were run before payment integration. The checkout, order list and order details screens affected by payments were retested above. The production build succeeds.
+### Reports checks — 12 API and 13 browser checks passed
+
+Tested with curl and headless Chrome against the seeded database:
+
+- `7d`, `30d`, `90d`, `month`, `all` and custom date ranges return the expected order counts
+- Invalid dates, reversed ranges and unknown ranges return a clear `400`
+- Staff can read reports; customers receive `403`; anonymous requests receive `401`
+- The Reports sidebar link, summary cards, charts, top products, category sales and inventory snapshot render
+- Switching to a custom range with no orders shows the empty states
+- Export CSV downloads the current report with summary, products and order rows
+- No browser console errors or runtime exceptions were observed
+
+### Wishlist and settings checks — 21 API and 18 browser checks passed
+
+Tested with curl and headless Chrome against the seeded database:
+
+- Customers can add, duplicate-add, list and remove wishlist products; duplicates do not create extra entries
+- Invalid product IDs return `400`; unknown products return `404`; anonymous requests return `401`; staff receive `403`
+- Wishlist products include current price and computed stock status
+- The Wishlist page shows saved products and filled hearts; removing an item updates the list and shows a toast
+- The catalog heart button adds a product and updates the saved state; the wishlist count restores after navigation
+- Customers can update name/email, and the sidebar refreshes with the new name
+- Duplicate emails return `409` and invalid emails return `400`
+- Wrong, short and unchanged passwords are rejected; a valid change works and the old password stops working
+- Settings is available to every role; `/wishlist` redirects staff/admin to their dashboard
+- No browser runtime exceptions or console errors were observed (the expected wrong-password `401` is logged by the browser)
+
+The original 24 core UI checks (admin dashboard/charts, product CRUD, inventory, order status, users, customer catalog/cart, profile, mobile layout, role guards, registration and cart isolation) were run before payment integration. The checkout, order list, order details, reports, wishlist and settings screens were retested above. The production build succeeds.
 
 Only expected `401` responses from `/api/auth/me` appear in the browser console when logged out. No page/runtime errors were observed.
 
@@ -511,7 +620,9 @@ Only expected `401` responses from `/api/auth/me` appear in the browser console 
 6. Pay with a Razorpay test card/UPI. Confirm the order becomes **Paid** and **Confirmed**, and stock decreased in the admin inventory.
 7. Close the Razorpay modal on another checkout and confirm the order becomes **Cancelled** and stock is restored.
 8. Open the order as staff and change its status. Cancel a paid demo order and confirm it becomes **Refunded**.
-9. Try opening `/admin` as a customer — you should be redirected.
+9. Save a product from the catalog, open Wishlist, remove it, and confirm the heart state updates.
+10. Open Settings, update your name, then change your password and log in with the new one.
+11. Try opening `/admin` as a customer and `/wishlist` as staff — both should redirect.
 
 ---
 
@@ -523,7 +634,8 @@ Only expected `401` responses from `/api/auth/me` appear in the browser console 
 - Abandoned payments expire after 15 minutes. A customer cannot retry the same unpaid order from the UI; they place a new order after stock is released.
 - A real refund requires a real Razorpay payment ID. If the refund API fails, the cancellation is rejected and staff must retry or refund from the Razorpay dashboard.
 - No shipping address, delivery tracking or invoices.
-- Profile editing is not implemented; roles are managed by an admin.
+- Wishlist is customer-only and does not send price-drop or back-in-stock alerts.
+- There is no email verification or password-reset-by-email flow; roles are managed by an admin.
 - Product images are URLs only; there is no file upload.
 - Standalone MongoDB cannot use transactions; see the stock-safety limitation above.
 - Order management filters by status only (no customer/date/payment filter).
@@ -531,7 +643,7 @@ Only expected `401` responses from `/api/auth/me` appear in the browser console 
 - Role changes apply to API access immediately, but the sidebar may need a refresh to reflect a new role.
 - A product can be deleted while old orders reference it; order history still works because item details are snapshotted.
 - The JWT lasts 7 days and there is no refresh-token or server-side revocation list.
-- The production frontend is a single ~923 KB JavaScript chunk because Recharts is included; code splitting would reduce the initial download.
+- The production frontend is a single ~965 KB JavaScript chunk because Recharts is included; code splitting would reduce the initial download.
 
 ---
 

@@ -1,4 +1,5 @@
 import Product from "../models/Product.js";
+import StockMovement from "../models/StockMovement.js";
 import ApiError from "../utils/ApiError.js";
 import asyncHandler from "../utils/asyncHandler.js";
 
@@ -103,6 +104,9 @@ export const getProductById = asyncHandler(async (req, res) => {
 export const createProduct = asyncHandler(async (req, res) => {
   const data = pickProductFields(req.body);
   const product = await Product.create(data);
+  if (product.quantity > 0) {
+    await StockMovement.create({ product: product._id, productName: product.name, sku: product.sku, type: "Initial stock", quantityChange: product.quantity, quantityBefore: 0, quantityAfter: product.quantity, reason: "Initial stock entered when product was created", performedBy: req.user._id, performedByName: req.user.name });
+  }
 
   res.status(201).json({
     success: true,
@@ -123,8 +127,16 @@ export const updateProduct = asyncHandler(async (req, res) => {
     throw new ApiError(400, "No valid fields were provided");
   }
 
+  if (data.quantity !== undefined && data.quantity !== product.quantity && !req.body.stockReason?.trim()) {
+    throw new ApiError(400, "Provide a reason when changing the product quantity");
+  }
+
+  const quantityBefore = product.quantity;
   Object.assign(product, data);
   await product.save();
+  if (product.quantity !== quantityBefore) {
+    await StockMovement.create({ product: product._id, productName: product.name, sku: product.sku, type: "Adjustment", quantityChange: product.quantity - quantityBefore, quantityBefore, quantityAfter: product.quantity, reason: req.body.stockReason.trim(), performedBy: req.user._id, performedByName: req.user.name });
+  }
 
   res.json({
     success: true,

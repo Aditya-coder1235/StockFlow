@@ -20,7 +20,6 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [true, "Password is required"],
       minlength: [8, "Password must be at least 8 characters"],
       select: false, // never returned by default
     },
@@ -29,19 +28,39 @@ const userSchema = new mongoose.Schema(
       enum: ROLES,
       default: "customer",
     },
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
+    authProvider: {
+      type: String,
+      enum: ["password", "google"],
+      default: "password",
+    },
+    // Products a customer has saved for later. Staff and admin accounts do not
+    // use this field, but keeping it on the user document makes the wishlist
+    // naturally private to each account.
+    wishlist: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Product",
+      },
+    ],
   },
   { timestamps: true }
 );
 
 // Hash the password only when it is new or changed.
 userSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) return next();
+  if (!this.password || !this.isModified("password")) return next();
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
   next();
 });
 
 userSchema.methods.comparePassword = function (plainPassword) {
+  if (!this.password) return Promise.resolve(false);
   return bcrypt.compare(plainPassword, this.password);
 };
 

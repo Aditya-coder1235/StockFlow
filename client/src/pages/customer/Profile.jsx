@@ -1,4 +1,11 @@
-import { CalendarDays, Mail, ShieldCheck, ShoppingBag, UserRound } from "lucide-react";
+import {
+  CalendarDays,
+  Mail,
+  Settings,
+  ShieldCheck,
+  ShoppingBag,
+  UserRound,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import Button from "../../components/ui/Button";
 import Card, { CardHeader } from "../../components/ui/Card";
@@ -11,11 +18,19 @@ export default function Profile() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">My profile</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Your account information in StockFlow.
-        </p>
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">My profile</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Your account information in StockFlow.
+          </p>
+        </div>
+        <Link to="/settings">
+          <Button variant="outline">
+            <Settings className="h-4 w-4" />
+            Edit settings
+          </Button>
+        </Link>
       </div>
 
       <Card>
@@ -80,8 +95,11 @@ export default function Profile() {
       </Card>
 
       <p className="mt-4 rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs leading-5 text-slate-500">
-        Profile editing is not included in this assignment. An administrator can update
-        your role from the user management page.
+        Update your name, email or password from{" "}
+        <Link to="/settings" className="font-medium text-indigo-600 hover:text-indigo-700">
+          Settings
+        </Link>
+        . An administrator can update your role from the user management page.
       </p>
     </div>
   );

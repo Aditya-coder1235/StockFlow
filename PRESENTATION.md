@@ -167,7 +167,9 @@ Item many ─ 1 Product (reference)
 - Full product CRUD
 - Inventory management
 - All orders, payment status and status updates
+- Reports with date filters, revenue trend, top products, category sales, payment/order breakdowns, inventory snapshot and CSV export
 - User list and role management
+- Account settings for name, email and password
 
 **Staff**
 
@@ -175,6 +177,8 @@ Item many ─ 1 Product (reference)
 - Create/edit products
 - Adjust stock and thresholds
 - View all orders, payment status and update status
+- View sales, payment and inventory reports
+- Account settings for name, email and password
 - No delete, no user management
 
 **Customer**
@@ -182,10 +186,12 @@ Item many ─ 1 Product (reference)
 - Register, login, logout
 - Catalog with search, category filter, sort and pagination
 - Product details and stock availability
+- Persistent wishlist with heart buttons and a saved-products page
 - Cart with quantity controls
 - Razorpay test-mode checkout
 - Payment success, cancellation and retry handling
 - My Orders, order details, payment status, status timeline, profile
+- Account settings for name, email and password
 
 ---
 
@@ -324,6 +330,9 @@ Product.findOneAndUpdate(
 | Update order status | — | Yes | Yes |
 | User management / roles | — | — | Yes |
 | Dashboard | — | Yes | Yes |
+| Reports / CSV export | — | Yes | Yes |
+| Wishlist | Yes | — | — |
+| Account settings | Yes | Yes | Yes |
 
 Backend enforcement:
 
@@ -400,10 +409,14 @@ Do **not** list all thirteen in a 5-minute presentation. Pick two or three that 
 > Here is the admin dashboard. It shows total products, stock units, orders, pending orders, low stock and out-of-stock counts. The bar chart shows stock by category, and the doughnut shows order status. Below are recent orders and low-stock alerts.
 >
 > On the products page I can search, filter and sort. I can create a product; the server validates the price, stock and unique SKU. I can edit it, adjust stock on the inventory page, and delete it as an admin.
+>
+> The reports page lets me choose a date range and see paid revenue, average order value, top products, category sales, payment status and order status. I can also download the current report as a CSV. Revenue only counts paid orders, and refunded orders are shown separately.
 
 ### 2:15–2:45 — Demo: customer
 
 > Now I'll log in as a customer. The catalog supports search, category filters and sorting. I'll open a product, add it to the cart, change the quantity, and check out.
+>
+> I can also tap the heart on a product to save it to my wishlist. The wishlist is stored on my account, so it is still there after a refresh. From Settings I can update my name and email or change my password after confirming the current one.
 >
 > Checkout sends only product IDs and quantities. The server calculates the price and total, checks and reserves stock, then opens Razorpay test checkout. I'll pay with a test card. The server verifies the signature and confirms the order. If I close the payment window instead, the order is cancelled and the stock is released. I can then see the order and its payment status in My Orders.
 

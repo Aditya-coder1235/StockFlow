@@ -8,9 +8,28 @@ export const formatCurrency = (value) => {
   }).format(amount);
 };
 
+export const formatNumber = (value) => {
+  return new Intl.NumberFormat("en-IN").format(Number(value) || 0);
+};
+
+export const formatCompactCurrency = (value) => {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(Number(value) || 0);
+};
+
 export const formatDate = (value) => {
   if (!value) return "—";
-  return new Date(value).toLocaleDateString("en-IN", {
+  // Date-only strings (for example "2026-10-31") should keep their calendar
+  // day instead of shifting when the browser is outside the server timezone.
+  const date =
+    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? new Date(`${value}T00:00:00`)
+      : new Date(value);
+  return date.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",

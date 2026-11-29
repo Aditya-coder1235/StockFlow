@@ -15,6 +15,7 @@ import { getInitials } from "../../utils/format";
 import { ROLE_LABELS } from "../../utils/constants";
 import { getNavItems } from "../../utils/navigation";
 import RoleBadge from "../ui/RoleBadge";
+import NotificationBell from "../notifications/NotificationBell";
 
 export default function Topbar({ onMenuClick }) {
   const { user, logout } = useAuth();
@@ -61,6 +62,7 @@ export default function Topbar({ onMenuClick }) {
       </div>
 
       <div className="flex items-center gap-1.5 sm:gap-2">
+        {(user.role === "admin" || user.role === "staff") && <NotificationBell />}
         {user.role === "customer" && (
           <Link
             to="/cart"

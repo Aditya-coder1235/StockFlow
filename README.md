@@ -30,6 +30,7 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - Create, view, edit and delete products
 - Inventory management with quick `+ / -` adjustments and threshold editing
 - View all orders, payment status and update order status
+- Receive in-app alerts for low stock, open purchase orders and paid orders awaiting staff action
 - Review return and exchange requests, inspect received items, restock sellable returns, issue online refunds or record offline refunds, and track exchange fulfilment
 - Reports page with date filters, revenue trends, payment/order breakdowns, top products, category sales and CSV export
 - Automated restock suggestions based on low-stock thresholds and paid sales history, with reorder quantities and estimated costs
@@ -45,6 +46,7 @@ Run the seed script once to create these accounts, 14 products and 10 sample ord
 - View all customer orders and update order status
 - Open the same sales, payment and inventory reports as an admin
 - Review return/exchange requests, receive and inspect items, record stock disposition, process refunds and complete exchanges
+- Receive in-app alerts for low stock, open purchase orders and paid orders awaiting staff action
 - Review automated restock suggestions and add the suggested units to stock
 - Update your own name, email and password from Settings
 - **Cannot** delete products, manage users or change roles
@@ -374,6 +376,16 @@ Product query parameters: `search`, `category`, `stock` (`in`, `low`, `out`), `s
 | POST | `/api/returns/:id/manual-refund` | Staff, Admin | Record an offline refund reference |
 | POST | `/api/returns/:id/refresh-refund` | Staff, Admin | Refresh a pending Razorpay refund |
 | PATCH | `/api/returns/:id/complete-exchange` | Staff, Admin | Mark a reserved replacement shipment fulfilled |
+
+### Notifications
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| GET | `/api/notifications` | Staff, Admin | Refresh and list active operational alerts with unread count |
+| PATCH | `/api/notifications/:id/read` | Staff, Admin | Mark one alert as read |
+| PATCH | `/api/notifications/read-all` | Staff, Admin | Mark all active alerts as read |
+
+Alerts cover low/out-of-stock products, purchase orders awaiting receipt, and paid orders awaiting processing, shipment or delivery confirmation. Resolved alerts leave the active list; a condition that becomes active again is marked unread.
 
 Razorpay return refunds use its `X-Refund-Idempotency` header so retrying an uncertain request with the same return ID does not create a duplicate refund.
 
